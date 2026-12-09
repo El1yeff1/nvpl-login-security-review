@@ -1,0 +1,476 @@
+<!doctype html><html lang="az"><head><meta charset="utf-8">
+<style>
+@page { size: A4; margin: 18mm 16mm 16mm 16mm;
+  @bottom-center { content: "NV ProjectLab — Login Security Review · Nuran Eliyev"; font-size:8pt; color:#64748b; }
+  @bottom-right  { content: "səh. " counter(page) " / " counter(pages); font-size:8pt; color:#64748b; } }
+@page :first { margin:0; @bottom-center{content:""} @bottom-right{content:""} }
+* { box-sizing:border-box; }
+body { font-family:"DejaVu Sans", sans-serif; color:#1e293b; font-size:10.3pt; line-height:1.5; }
+h1,h2,h3 { color:#0f172a; line-height:1.25; }
+h2 { font-size:15pt; border-bottom:2px solid #2563eb; padding-bottom:4px; margin-top:26px; }
+h3 { font-size:12pt; margin:16px 0 6px; }
+a { color:#2563eb; }
+code { font-family:"DejaVu Sans Mono", monospace; background:#eef2ff; padding:0 3px; border-radius:3px; font-size:9pt; }
+pre.code { font-family:"DejaVu Sans Mono", monospace; font-size:7.8pt; line-height:1.35;
+  background:#0f172a; color:#e2e8f0; padding:10px 12px; border-radius:6px; white-space:pre-wrap;
+  word-break:break-word; overflow-wrap:anywhere; }
+pre.ev { font-family:"DejaVu Sans Mono", monospace; font-size:7.6pt; line-height:1.35;
+  background:#f1f5f9; color:#0f172a; padding:9px 11px; border-radius:6px; white-space:pre-wrap;
+  word-break:break-word; overflow-wrap:anywhere; border:1px solid #e2e8f0; }
+table { border-collapse:collapse; width:100%; font-size:9.3pt; margin:10px 0; }
+th,td { border:1px solid #cbd5e1; padding:6px 8px; text-align:left; vertical-align:top; }
+th { background:#1e293b; color:#fff; font-weight:600; }
+tr:nth-child(even) td { background:#f8fafc; }
+.cover { height:297mm; background:linear-gradient(140deg,#0f172a,#1e3a8a); color:#fff;
+  padding:40mm 24mm; display:flex; flex-direction:column; }
+.cover .kicker { letter-spacing:3px; font-size:11pt; color:#93c5fd; margin-bottom:6px; }
+.cover h1 { color:#fff; font-size:34pt; margin:0 0 6px; }
+.cover .sub { color:#cbd5e1; font-size:13pt; max-width:120mm; }
+.cover .meta { margin-top:auto; font-size:11pt; color:#e2e8f0; }
+.cover .meta b { color:#fff; }
+.cover .chips { margin-top:18px; }
+.chip { display:inline-block; border:1px solid #93c5fd; color:#dbeafe; border-radius:14px;
+  padding:3px 12px; font-size:9.5pt; margin:3px 6px 3px 0; }
+.finding { border:1px solid #cbd5e1; border-radius:8px; padding:0; margin:14px 0 20px;
+  overflow:hidden; }
+.fhead { display:flex; justify-content:space-between; align-items:center; padding:9px 14px;
+  color:#fff; font-size:11.5pt; font-weight:700; }
+.fhead .meta { font-size:9pt; font-weight:600; }
+.crit { background:#b91c1c; } .high{ background:#c2410c; } .med{ background:#b45309; } .low{ background:#15803d; }
+.fbody { padding:12px 14px; }
+.row { margin:6px 0; } .row b.k { display:inline-block; min-width:62px; color:#1e293b; }
+.badge { display:inline-block; border-radius:4px; padding:1px 7px; font-size:8.5pt; color:#fff; font-weight:600; }
+.b-crit{background:#b91c1c}.b-high{background:#c2410c}.b-med{background:#b45309}.b-low{background:#15803d}
+.codegrid { display:flex; gap:10px; margin-top:8px; }
+.codegrid > div { flex:1; min-width:0; }
+.codegrid h4 { margin:0 0 4px; font-size:9pt; }
+.bad h4 { color:#b91c1c; } .good h4 { color:#15803d; }
+.cap { font-size:8.3pt; color:#64748b; margin:4px 0 0; }
+.shot { max-width:60%; max-height:230px; width:auto; border:1px solid #cbd5e1; border-radius:6px; margin-top:8px; display:block; }
+.note { background:#fffbeb; border:1px solid #fcd34d; border-radius:6px; padding:7px 10px;
+  font-size:9pt; margin-top:8px; }
+.toc li { margin:3px 0; }
+.ethics { background:#ecfdf5; border:1px solid #6ee7b7; border-radius:8px; padding:12px 16px; }
+ul { margin:6px 0; padding-left:20px; } li { margin:2px 0; }
+.small { font-size:8.8pt; color:#475569; }
+</style></head><body>
+
+<div class="cover">
+  <div class="kicker">NV PROJECTLAB · CYBERSECURITY · QƏBUL TAPŞIRIĞI</div>
+  <h1>Login Security<br>Review</h1>
+  <p class="sub">Login sisteminin təhlükəsizlik analizi, risk qiymətləndirməsi
+     və həll yolları — zəif vs düzəldilmiş tətbiqin müqayisəsi.</p>
+  <div class="chips">
+    <span class="chip">5 zəiflik</span><span class="chip">Real istismar</span>
+    <span class="chip">CVSS v3.1</span><span class="chip">OWASP Top 10 2021</span>
+    <span class="chip">Before / After retest</span>
+  </div>
+  <div class="meta">
+    <b>Namizəd:</b> Nuran Eliyev<br>
+    <b>Sahə / səviyyə:</b> Cybersecurity · Junior<br>
+    <b>Mühit:</b> Python + Flask + SQLite · yalnız localhost<br>
+    <b>Tarix:</b> 09.12.2026
+  </div>
+</div>
+
+<h2>1. Məzmun</h2>
+<ol class="toc">
+  <li>Scope və etika (hüquqi bəyanat)</li>
+  <li>Test mühitinin təsviri</li>
+  <li>Metodologiya</li>
+  <li>Tapıntıların xülasəsi</li>
+  <li>Tapıntılar (detallı, sübutlarla)</li>
+  <li>Retest nəticələri (düzəlişdən sonra)</li>
+  <li>Düşünmə hissəsi — brute-force həlli</li>
+  <li>Nəticə</li>
+  <li>Əlavə (metodlar və skriptlər)</li>
+</ol>
+
+<h2>2. Scope və etika</h2>
+<div class="ethics">
+<p><b>Bütün testlər yalnız özüm qurduğum lokal tətbiqlərdə aparılıb:</b>
+zəif versiya <code>http://127.0.0.1:5001</code>, düzəldilmiş versiya
+<code>http://127.0.0.1:5002</code>. Hər iki server yalnız <code>127.0.0.1</code>-ə
+bağlıdır.</p>
+<p>Heç bir real, üçüncü tərəf və ya xarici sistemə toxunulmayıb və sınaqdan
+keçirilməyib. İcazəsiz real sistemlərdə belə testlər qanunla qadağandır və
+etik deyil. Məqsəd hücum deyil — zəifliyi görmək və həll təklif etməkdir.</p>
+<p class="small">Bu tətbiqlər qəsdən zəif qurulub və yalnız təlim məqsədlidir;
+production-da istifadə edilməməlidir.</p>
+</div>
+
+<h2>3. Test mühitinin təsviri</h2>
+<table>
+<tr><th>Komponent</th><th>Dəyər</th></tr>
+<tr><td>Dil / framework</td><td>Python 3.13 + Flask (Werkzeug dev server)</td></tr>
+<tr><td>Verilənlər bazası</td><td>SQLite</td></tr>
+<tr><td>Zəif tətbiq</td><td><code>vulnerable/</code> → 127.0.0.1:5001 (MD5, SQLi, debug)</td></tr>
+<tr><td>Düzəliş tətbiqi</td><td><code>fixed/</code> → 127.0.0.1:5002 (bcrypt, parametrli sorğu, rate-limit, CSRF)</td></tr>
+<tr><td>İstifadə olunan alətlər</td><td><code>curl</code>, Python <code>requests</code>, Playwright (başlıqsız Chrome), öz Python/bash skriptlərim, öz CVSS kalkulyatorum</td></tr>
+<tr><td>Docker</td><td>Bu mühitdə mövcud deyil → Python <code>venv</code> (README-də addımlar)</td></tr>
+<tr><td>Seed istifadəçilər</td><td>admin/SuperSecret123 (admin), nuran/password1, test/qwerty</td></tr>
+</table>
+<p class="small">Qeyd: Burp Suite / OWASP ZAP istifadə edilməyib; eyni istismarlar
+<code>curl</code> və Python ilə təkrarlana bilən şəkildə aparılıb. Yalnız faktiki
+istifadə etdiyim alətlər sadalanıb.</p>
+
+<h2>4. Metodologiya</h2>
+<p>Prosess tapşırığın axınını izləyir:
+<b>Mühit → Kəşf → Test → Risk → Həll</b>.</p>
+<ul>
+<li><b>Mühit:</b> öz zəif Flask login tətbiqimi qurdum (localhost).</li>
+<li><b>Kəşf:</b> login formu, sorğular və xəta cavablarını araşdırdım.</li>
+<li><b>Test:</b> hər zəifliyi real istismar etdim, HTTP sorğu/cavabını və ekran
+    şəkillərini saxladım (uydurma çıxış yoxdur — hamısı real işləmədəndir).</li>
+<li><b>Risk:</b> hər tapıntıya keyfiyyət riski (Low→Critical), CVSS v3.1 vektoru/balı
+    və OWASP Top 10 (2021) uyğunluğu verdim.</li>
+<li><b>Həll:</b> düzəldilmiş versiyanı yazdım və hər istismarı yenidən test etdim
+    (before/after).</li>
+</ul>
+
+<h2>5. Tapıntıların xülasəsi</h2>
+<table>
+<tr><th>#</th><th>Zəiflik</th><th>Risk</th><th>CVSS v3.1</th><th>OWASP Top 10 (2021)</th></tr>
+<tr><td>#01</td><td>SQL Injection (login bypass)</td><td><span class='badge b-crit'>Critical</span></td><td>9.8</td><td>A03:2021 — Injection</td></tr><tr><td>#02</td><td>Duzsuz (unsalted) MD5 şifrə saxlanması</td><td><span class='badge b-high'>High</span></td><td>7.5</td><td>A02:2021 — Cryptographic Failures</td></tr><tr><td>#03</td><td>Rate-limit yoxdur (brute-force)</td><td><span class='badge b-med'>Medium</span></td><td>5.9</td><td>A07:2021 — Identification &amp; Authentication Failures</td></tr><tr><td>#04</td><td>İstifadəçi enumerasiyası + verbose SQL xətası</td><td><span class='badge b-low'>Low</span></td><td>5.3</td><td>A07:2021 — Identification &amp; Auth Failures (və A05 — xəta sızması)</td></tr><tr><td>#05</td><td>Təhlükəsizlik konfiqurasiyası (debug, secret, cookie, CSRF)</td><td><span class='badge b-crit'>Critical</span></td><td>9.1</td><td>A05:2021 — Security Misconfiguration</td></tr>
+</table>
+<p class="small">CVSS balları konteksdən asılıdır: yuxarıdakılar “internetə açıq
+sistem” fərziyyəsi ilə verilib. Faktiki lab lokal olduğundan real risk daha
+aşağıdır. CVSS balları öz kalkulyatorumla hesablanıb və məlum istinad
+vektorları ilə yoxlanılıb (bax: Əlavə).</p>
+
+<h2>6. Tapıntılar</h2>
+
+    <div class="finding">
+      <div class="fhead crit">
+        <span>FINDING #01 — SQL Injection (login bypass)</span>
+        <span class="meta">CRITICAL · CVSS 9.8</span>
+      </div>
+      <div class="fbody">
+        <div class="row"><b class="k">Yer</b> POST /login · parametr <code>username</code></div>
+        <div class="row"><b class="k">Təsvir</b> İstifadəçi girişi (<code>username</code>) birbaşa f-string ilə SQL sorğusuna əlavə olunur. Hücumçu sorğunu dəyişib şifrə yoxlamasını tamamilə yan keçə bilir.</div>
+        <div class="row"><b class="k">Sübut</b> Lab mühitində <code>admin' -- </code> girişi (boş şifrə ilə) server tərəfindən <b>302 → /dashboard</b> cavabı verdi və admin sessiyası yaradıldı. Baseline (düzgün istifadəçi + səhv şifrə) isə rədd olunur.</div>
+        <div class="row"><b class="k">Təsir</b> İstənilən hesaba şifrəsiz giriş, verilənlər bazasının oxunması, tam hesab ələ keçirilməsi.</div>
+        <div class="row"><b class="k">Həll</b> Parametrli sorğu (prepared statement) və ya ORM; minimum DB hüquqları; giriş validasiyası.</div>
+        <div class="row"><b class="k">CVSS</b> <code>CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H</code> &nbsp;·&nbsp;
+            <b>OWASP:</b> A03:2021 — Injection</div>
+        
+        <img class="shot" src="data:image/png;base64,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dkjuSra59493La+pvumWOx9//Kmjjj78qivrjnAvWrR49OixS8rKN3wut95y7fdPPj45QnjttUHJAyZPLSn+9F1XXXFJctSRnZ019sOPktDcf//9MntVVS5PvhcWFNxw3ZUVyypy83L23LNv/ysvTap00YKF2ansvfba/acXXbDhj1teVZV8T+r2+uuvnDtnblVVVXIMcMdt1yfPPfWVWrFixeGHHfT+qNEX//TyJWVlyVHE/ff9rrxs6XHHn3rqaedWL6+++65b27RpXWevCRMmlUyasuGjJcdaf77v7oMO+ubUqR+/9/6Y7Xr3Sg69dtpph9Sa0yw33XhN585bfvzxzORhk3ZPbfB8O3Ro//OfnT9nzrxmzZt++/CDb77x6vN+dObs2aXJUVPyD2mjs/+XV69+hS+++II+fbafNmVasuOZZ55y9FGHpQAA6pP6PlVmxx22mzCh5OFHHk+WH3r4H8OHjywsKvz8u99x5++aNCmeOHFSsvzccy/t3W+Pb+y1+wsvvLL//vu2br3FZZdfM23a9Gmp6Tfd8utkjDa9y4IFCy+9/Jr33x+T9Giyetkvr3nx2SdPO+3ka6656cQTjsnJy/nRj35avnRpcldVdXWP7l3r/MRPmzZTWFDYuLhx0vS/uuHWsWPH/fxnPz7l+9/ba6++99x7f3I8cOAB30y2uf6GO55++tlky389/XBmx5WrVqbWHGk898LLf3vg4bPO/MGPL/jhttv1vP6G2x959ImkSs/54el9d9t5w5+YPofQqVPH0884791h7yXj7n/6011bbdWpe7etx344PvXVWZlamfT6pZddk1495+zTcvNzL7386iVLypLVq/rf8O9/Pfrd73z7d7+/r/Zel//y2o0+Wq/u3WbNLJ065ePTz1z9buMHB/xp+97b7rtPvxEjRh137FH5+XkTJ07+3gmnJc/u9NO/f9GF59Z5vh07tk/uTZ7g7397e79+eySHbd899pSSksnJc09egX7f2OOpp5/d6M9NnsLZZ/84Wfjzfb9NRt/326/fwH8+kwIAqDfqe7i/887wiy46L4mw/7z6xhuDBo8bP+EL7d6+Xdtk9LRnj27JOHp6Xsr0GTOT7z27d006L8nZ9Gaj3h+zeE1lptaMH7/33qjMI1RVVr07bMT2vVdft6T3dr2SY4B0tSce/CJvSF1Wseykk8/KrJaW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BwCAAIQ7AAAEINwBACAA4Q4AAAEIdwAACEC4AwBAAMIdAAACEO4AABCAcAcAgACEOwAABCDcAQAgAOEOAAABCHcAAAhAuAMAQADCHQAAAhDuAAAQgHAHAIAAhDsAAAQg3AEAIADhDgAAAQh3AAAIQLgDAEAAwh0AAAIQ7gAAEIBwBwCAAIQ7AAAEINwBACAA4Q4AAAEIdwAACEC4AwBAAMIdAAACEO4AABCAcAcAgACEOwAABCDcAQAgAOEOAAABCHcAAAhAuAMAQADCHQAAAhDuAAAQgHAHAIAAhDsAAAQg3AEAIADhDgAAAQh3AAAIQLgDAEAAwh0AAAIQ7gAAEIBwBwCAAIQ7AAAEINwBACAA4Q4AAAEIdwAACEC4AwBAAMIdAAACEO4AABCAcAcAgACEOwAABCDcAQAgAOEOAAABCHcAAAhAuAMAQADCHQAAAhDuAAAQgHAHAIAAhDsAAAQg3AEAIADhDgAAAQh3AAAIQLgDAEAAwh0AAAIQ7gAAEIBwBwCAAIQ7AAAEINwBACAA4Q4AAAEIdwAACEC4AwBAAMIdAAACEO4AABCAcAcAgACEOwAABCDcAQAgAOEOAAABCHcAAAhAuAMAQADCHQAAAhDuAAAQgHAHAIAAhDsAAAQg3AEAIADhDgAAAQh3AAAIQLgDAEAAwh0AAAIQ7gAAEIBwBwCAAIQ7AAAEINwBACAA4Q4AAAEIdwAACEC4AwBAAMIdAAACEO4AABCAcAcAgACEOwAABCDcAQAgAOEOAAABCHcAAAhAuAMAQADCHQAAAhDuAAAQgHAHAIAAhDsAAAQg3AEAIADhDgAAAQh3AAAIQLgDAEAAwh0AAAIQ7gAAEIBwBwCAAIQ7AAAEINwBACAA4Q4AAAEIdwAACEC4AwBAAMIdAAACEO4AABCAcAcAgACEOwAABCDcAQAgAOEOAAABCHcAAAhAuAMAQADCHQAAAhDuAAAQgHAHAIAAhDsAAAQg3AEAIADhDgAAAQh3AAAIQLgDAEAAwh0AAAIQ7gAAEIBwBwCAAIQ7AAAEINwBACAA4Q4AAAEIdwAACEC4AwBAAMIdAAACEO4AABCAcAcAgACEOwAABCDcAQAgAOEOAAABCHcAAAhAuAMAQADCHQAAAhDuAAAQgHAHAIAAhDsAAAQg3AEAIADhDgAAAQh3AAAIQLgDAEAAwh0AAAIQ7gAAEIBwBwCAAIQ7AAAEINwBACAA4Q4AAAEIdwAACEC4AwBAAMIdAAACEO4AABCAcAcAgACEOwAABCDcAQAgAOEOAAABCHcAAAhAuAMAQADCHQAAAhDuAAAQgHAHAIAAhDsAAAQg3AEAIADhDgAAAQh3AAAIQLgDAEAAwh0AAAIQ7gAAEIBwBwCAAIQ7AAAEINwBACAA4Q4AAAEIdwAACEC4AwBAAMIdAAACEO4AABCAcAcAgACEOwAABCDcAQAgAOEOAAABCHcAAAhAuAMAQADCHQAAAhDuAAAQgHAHAIAAhDsAAAQg3AEAIADhDgAAAQh3AAAIQLgDAEAAwh0AAAIQ7gAAEIBwBwCAAIQ7AAAEINwBACAA4Q4AAAEIdwAACEC4AwBAAMIdAAACEO4AABCAcAcAgACEOwAABCDcAQAgAOEOAAABCHcAAAhAuAMAQADCHQAAAhDuAAAQgHAHAIAAhDsAAAQg3AEAIADhDgAAAQh3AAAIQLgDAEAAwh0AAAIQ7gAAEIBwBwCAAIQ7AAAEINwBACAA4Q4AAAEIdwAACEC4AwBAAMIdAAACEO4AABCAcAcAgACEOwAABCDcAQAgAOEOAAABCHcAAAhAuAMAQADCHQAAAhDuAAAQgHAHAIAAhDsAAAQg3AEAIADhDgAAAQh3AAAIQLgDAEAAwh0AAAIQ7gAAEIBwBwCAAIQ7AAAEINwBACAA4Q4AAAEIdwAACEC4AwBAAMIdAAACEO4AABCAcAcAgACEOwAABCDcAQAgAOEOAAABCHcAAAhAuAMAQADCHQAAAhDuAAAQgHAHAIAAhDsAAAQg3AEAIADhDgAAAQh3AAAIQLgDAEAAwh0AAAIQ7gAAEIBwBwCAAIQ7AAAEINwBACAA4Q4AAAEIdwAACEC4AwBAAMIdAAACEO4AABCAcAcAgACEOwAABCDcAQAgAOEOAAABCHcAAAhAuAMAQADCHQAAAhDuAAAQgHAHAIAAhDsAAAQg3AEAIADhDgAAAQh3AAAIQLgDAEAAwh0AAAIQ7gAAEIBwBwCAAIQ7AAAEINwBACAA4Q4AAAEIdwAACEC4AwBAAMIdAAACEO4AABCAcAcAgACEOwAABCDcAQAgAOEOAAABCHcAAAhAuAMAQADCHQAAAhDuAAAQgHAHAIAAhDsAAAQg3AEAIADhDgAAAQh3AAAIQLgDAEAAwh0AAAIQ7gAAEIBwBwCAAIQ7AAAEINwBACAA4Q4AAAEIdwAACEC4AwBAAMIdAAACEO4AABCAcAcAgACEOwAABCDcAQAgAOEOAAABCHcAAAhAuAMAQADCHQAAAhDuAAAQgHAHAIAAhDsAAAQg3AEAIADhDgAAAQh3AAAIQLgDAEAAwh0AAAIQ7gAAEIBwBwCAAIQ7AAAEINwBACAA4Q4AAAEIdwAACEC4AwBAAMIdAAACEO4AABCAcAcAgACEOwAABCDcAQAgAOEOAAABCHcAAAhAuAMAQADCHQAAAhDuAAAQgHAHAIAAhDsAAAQg3AEAIADhDgAAAQh3AAAIQLgDAEAAwh0AAAIQ7gAAEIBwBwCAAIQ7AAAEINwBACAA4Q4AAAH8PwAAAP//URONRgAAAAZJREFUAwBBFgROeGkiZwAAAABJRU5ErkJggg=="><p class="cap">Şəkil: SQLi nəticəsi: şifrəsiz admin paneli (admin / rol: admin).</p>
+        <div class="codegrid">
+          <div class="bad"><h4>❌ Zəif kod</h4><pre class="code">username = request.form[&quot;username&quot;]
+pw_hash  = md5_hex(request.form[&quot;password&quot;])
+query = (&quot;SELECT id, username, role FROM users &quot;
+         f&quot;WHERE username = &#x27;{username}&#x27; &quot;
+         f&quot;AND password = &#x27;{pw_hash}&#x27;&quot;)
+cur.execute(query)          # &lt;-- istifadəçi girişi birbaşa sorğuda</pre></div>
+          <div class="good"><h4>✅ Düzəldilmiş kod</h4><pre class="code">username = request.form[&quot;username&quot;]
+password = request.form[&quot;password&quot;]
+cur.execute(
+    &quot;SELECT id, username, role, password &quot;
+    &quot;FROM users WHERE username = ?&quot;,   # parametrli sorğu
+    (username,))
+row = cur.fetchone()
+ok = bcrypt.checkpw(password.encode(), row[3].encode())</pre></div>
+        </div>
+        <h4 style="margin:12px 0 2px; font-size:9pt;">Real sübut (HTTP / çıxış):</h4>
+        <pre class="ev">### [1] Baseline: wrong password is rejected
+HTTP/1.1 200 OK
+Server: Werkzeug/3.1.9 Python/3.13.5
+Date: Wed, 09 Dec 2026 11:41:55 GMT
+Content-Type: text/html; charset=utf-8
+Content-Length: 1597
+Connection: close
+
+&lt;!doctype html&gt;
+&lt;html lang=&quot;az&quot;&gt;
+&lt;head&gt;
+  &lt;meta charset=&quot;utf-8&quot;&gt;
+  &lt;title&gt;NVPL Lab — Login (vulnerable)&lt;/title&gt;
+  &lt;style&gt;
+    body { font-family: Arial, sans-serif; background:#0f172a; color:#e2e8f0;
+           display:flex; justify-content:center; align-items:center; height:100vh; margin:0; }
+    .card { background:#1e293b; padding:32px 36px; border-radius:12px; width:320px;
+            box-shadow:0 10px 30px rgba(0,0,0,.4); }
+    h1 { font-size:18px; margin:0 0 4px; }
+    .tag { color:#f87171; font-size:12px; margin:0 0 20px; }
+    label { display:block; font-size:13px; margin:12px 0 4px; }
+
+### [2] SQLi auth bypass: username=admin&#x27; --  (empty password)
+HTTP/1.1 302 FOUND
+Server: Werkzeug/3.1.9 Python/3.13.5
+Date: Wed, 09 Dec 2026 11:41:55 GMT
+Content-Type: text/html; charset=utf-8
+Content-Length: 207
+Location: /dashboard
+Vary: Cookie
+Set-Cookie: session=eyJyb2xlIjoiYWRtaW4iLCJ1c2VyIjoiYWRtaW4ifQ.axk-gw.ByCtpvPOuho99DMzyn6HabHmYzo; Path=/
+Connection: close
+
+&lt;!doctype html&gt;
+&lt;html lang=en&gt;
+&lt;title&gt;Redirecting...&lt;/title&gt;
+&lt;h1&gt;Redirecting...&lt;/h1&gt;
+&lt;p&gt;You should be redirected automatically to the target URL: &lt;a href=&quot;/dashboard&quot;&gt;/dashboard&lt;/a&gt;. If not, click the link.</pre>
+      </div>
+    </div>
+    <div class="finding">
+      <div class="fhead high">
+        <span>FINDING #02 — Duzsuz (unsalted) MD5 şifrə saxlanması</span>
+        <span class="meta">HIGH · CVSS 7.5</span>
+      </div>
+      <div class="fbody">
+        <div class="row"><b class="k">Yer</b> Verilənlər bazası · cədvəl <code>users.password</code></div>
+        <div class="row"><b class="k">Təsvir</b> Şifrələr duzsuz MD5 kimi saxlanır. MD5 sürətli və köhnəlmiş hash-dir; duz olmadığı üçün rainbow-table və lüğət hücumu ilə ani açılır.</div>
+        <div class="row"><b class="k">Sübut</b> DB dump edildi və hər üç hesabın hash-i ümumi lüğətlə dərhal açıldı (məs. <code>28db9e12…</code> = <code>md5('SuperSecret123')</code>). Düzəldilmiş baza bcrypt (duzlu) saxlayır.</div>
+        <div class="row"><b class="k">Təsir</b> DB sızması zamanı bütün şifrələrin ani açılması; şifrə təkrarı səbəbilə digər sistemlərə keçid.</div>
+        <div class="row"><b class="k">Həll</b> bcrypt / argon2 (duzlu, adaptiv qiymət); köhnə hash-lərin girişdə miqrasiyası.</div>
+        <div class="row"><b class="k">CVSS</b> <code>CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N</code> &nbsp;·&nbsp;
+            <b>OWASP:</b> A02:2021 — Cryptographic Failures</div>
+        <div class="note">Bu zəiflik tək başına uzaqdan deyil, DB-yə çıxış əldə edildikdən (məs. #01 ilə) sonra realizə olunur; CVSS bunu nəzərə alır.</div>
+        
+        <div class="codegrid">
+          <div class="bad"><h4>❌ Zəif kod</h4><pre class="code">import hashlib
+def md5_hex(v):
+    return hashlib.md5(v.encode()).hexdigest()
+# saxlanır: duzsuz (unsalted) MD5
+INSERT INTO users(..., password) VALUES(?, md5_hex(pw))</pre></div>
+          <div class="good"><h4>✅ Düzəldilmiş kod</h4><pre class="code">import bcrypt
+hashed = bcrypt.hashpw(pw.encode(),
+                       bcrypt.gensalt(rounds=12))
+# yoxlama:
+bcrypt.checkpw(pw.encode(), stored_hash)</pre></div>
+        </div>
+        <h4 style="margin:12px 0 2px; font-size:9pt;">Real sübut (HTTP / çıxış):</h4>
+        <pre class="ev">username | password (stored) | role
+admin | 28db9e124f827f72480adda0bf729fac | admin
+nuran | 7c6a180b36896a0a8c02787eeafb0e4c | user
+test | d8578edf8458ce06fbc5bb76a58c5ca4 | user
+
+Reverse check (dictionary/rainbow-table): md5 matches known passwords
+  admin: 28db9e124f827f72480adda0bf729fac  ==  md5(&#x27;SuperSecret123&#x27;)  -&gt; CRACKED
+  nuran: 7c6a180b36896a0a8c02787eeafb0e4c  ==  md5(&#x27;password1&#x27;)  -&gt; CRACKED
+  test: d8578edf8458ce06fbc5bb76a58c5ca4  ==  md5(&#x27;qwerty&#x27;)  -&gt; CRACKED
+
+md5(&quot;SuperSecret123&quot;) = 28db9e124f827f72480adda0bf729fac</pre>
+      </div>
+    </div>
+    <div class="finding">
+      <div class="fhead med">
+        <span>FINDING #03 — Rate-limit yoxdur (brute-force)</span>
+        <span class="meta">MEDIUM · CVSS 5.9</span>
+      </div>
+      <div class="fbody">
+        <div class="row"><b class="k">Yer</b> POST /login — giriş cəhdlərinin sayı məhdudlaşdırılmır</div>
+        <div class="row"><b class="k">Təsvir</b> Login heç bir rate-limit, gecikmə və ya kilidə malik deyil. Hücumçu saniyədə yüzlərlə şifrə yoxlaya bilir.</div>
+        <div class="row"><b class="k">Sübut</b> 60 cəhdlik skript admin hesabını <b>15-ci cəhddə</b> açdı; effektiv sürət <b>≈25 700 cəhd/dəq</b>, heç bir boğulma (HTTP 429 = 0). Düzəldilmiş versiyada eyni hücum boğulur (aşağıda retest).</div>
+        <div class="row"><b class="k">Təsir</b> Zəif şifrələrin avtomatik ələ keçirilməsi; credential-stuffing.</div>
+        <div class="row"><b class="k">Həll</b> Mərhələli gecikmə + hesab/IP açarlı rate-limit + yumşaq kilid; CAPTCHA, MFA (Düşünmə hissəsinə bax).</div>
+        <div class="row"><b class="k">CVSS</b> <code>CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:N/A:N</code> &nbsp;·&nbsp;
+            <b>OWASP:</b> A07:2021 — Identification &amp; Authentication Failures</div>
+        
+        
+        <div class="codegrid">
+          <div class="bad"><h4>❌ Zəif kod</h4><pre class="code"># heç bir rate-limit / gecikmə / kilid yoxdur
+row = cur.fetchone()
+if row:
+    session[&quot;user&quot;] = row[1]      # saysiz cəhd mümkündür</pre></div>
+          <div class="good"><h4>✅ Düzəldilmiş kod</h4><pre class="code">delay = _progressive_delay(_recent_failures(key))
+if delay: time.sleep(delay)       # mərhələli gecikmə
+if _locked_until.get(key,0) &gt; now:
+    return render(..., 429)        # yumşaq kilid
+# açar = hesab + IP</pre></div>
+        </div>
+        <h4 style="margin:12px 0 2px; font-size:9pt;">Real sübut (HTTP / çıxış):</h4>
+        <pre class="ev">  attempt 15: password &#x27;SuperSecret123&#x27; ACCEPTED (302 -&gt; /dashboard)
+  target            : http://127.0.0.1:5001
+  attempts sent     : 15
+  throttled (HTTP429): 0
+  wall time         : 0.03s
+  effective rate    : 25,741 attempts/min
+  login succeeded   : True</pre>
+      </div>
+    </div>
+    <div class="finding">
+      <div class="fhead low">
+        <span>FINDING #04 — İstifadəçi enumerasiyası + verbose SQL xətası</span>
+        <span class="meta">LOW · CVSS 5.3</span>
+      </div>
+      <div class="fbody">
+        <div class="row"><b class="k">Yer</b> POST /login — fərqli xəta mesajları və SQL xəta sızması</div>
+        <div class="row"><b class="k">Təsvir</b> Mövcud istifadəçi (“Yanlis sifre”) ilə mövcud olmayan istifadəçi (“Bele istifadeci yoxdur”) üçün fərqli mesaj qaytarılır → hesab adları sayıla bilir. Pozulmuş girişdə həmçinin xam SQL xətası sızır.</div>
+        <div class="row"><b class="k">Sübut</b> <code>admin</code> → “Yanlis sifre”; <code>nosuchuser</code> → “Bele istifadeci yoxdur”. <code>admin'</code> → <code>SQL error: unrecognized token…</code>. Düzəlişdə hər iki halda eyni ümumi mesaj.</div>
+        <div class="row"><b class="k">Təsir</b> Keçərli hesab siyahısının toplanması (brute-force/phishing üçün hazırlıq); texnologiya barədə məlumat sızması.</div>
+        <div class="row"><b class="k">Həll</b> Bütün hallarda tək ümumi mesaj; xam xətaların gizlədilməsi (log-a yazmaq, istifadəçiyə yox); sabitləşdirilmiş cavab vaxtı.</div>
+        <div class="row"><b class="k">CVSS</b> <code>CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:L/I:N/A:N</code> &nbsp;·&nbsp;
+            <b>OWASP:</b> A07:2021 — Identification &amp; Auth Failures (və A05 — xəta sızması)</div>
+        <div class="note">CVSS baza balı 5.3-dür (yalnız məlumat sızması olduğu üçün), lakin biznes-təsiri aşağı olduğundan keyfiyyət riski <b>Low</b> təyin edilib.</div>
+        <img class="shot" src="data:image/png;base64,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5/fu1eu355997/0PH3TIMa+89uYvzjotJyen8QOLV55+6kkTX3r1gO8e/c9/33Li8UcOGjQwXv+Ls05/6pnnjzz2lIsu+cvGG06IACANGHEHotLSkl132fnTL6ZMmvT2+RdcFC0p5pZvcs6vLkwtzJw569PPPhs+bGi8vPHGE2644ZaampqFCxc98ugT+39nr2JZXrMAABAASURBVHjl2++8F3+lNr751ju/e/B+X99s44KePeNtbrvj7njlf266/cmnnqusrGx8L/HK/b97ZGr5kcee/NmZp44YPiwzMyN+JfCTn50br/zk089ef2NSBABpQLgD0Vln//roI773+9+cE8f0cy+8eN3fb6ioqGz5JptusvFRR3xv7Ji1c3MXJ34qzYsKCxYuWnqOmrnzFqQWLr7w/C0237T+bfv17duzoOeikpLUxbKystTkmSbtu/ce39lntzVGDM/MzIwvZmQk4pvHC3PmFKc2mL9wYc+8vAgAVnemygBR3NB/+svVu+110C/P+81Wm2+21+7fbnn7wsKCC87/WTxe/o1dvrPNjru/8tqbS/ezqKRnz56p5T69i1ILxXPn3f/AI/Fmqa85xXPjr+I5xT175qc2iIt82222yGsqvjfbdPHLg1+e//vtd94rvm3q5cS8efMX779Pn9Q2vQo79RyaANBVhDuku5zcnNtvun7sOmvHyx98OHlOcXFtMllTU5NMJnOym54wM3TwoIKePV965bV4eZONJ6wzZnT2ki3fe/+jb+y0XSKRiMt+5x23T238+BNPf33TjQuLCuLl/ffbu7am5oUXX3n2+Rd7FfXaZust4pX7fWePM049qby8vPEdjVlr9Nx58z799LN4+bBDDkxkJHJycr6cMnX27Dl77PrNeOWokWtOGD8uAoA0YKoMpLvKiso/X3F1PLCdk5Pbv1/fL7+ccvt/743D/b7/PXzJxb/+579vraisaHCT9z/8+LHHn/77VX+ePad4xoxZ//7PbYd8d/8PPpr87//ccskffn3HzX8vLSu//38P77vP7vHGz098+R//vvm355+dl59fXV3905+fV7bEL879zQ9/cOwF5/18zuIzyVwVv05o/NgefPjxXXf5xr+uv6K8rOL5iS+99NIrP/zBcdOmzbjm+n//9IxTdv7G9vPmzn/iyWeLigy6A7D6S/QaZLAK2qTJsmywSYMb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"><p class="cap">Şəkil: Mövcud olmayan istifadəçi üçün fərqli mesaj (enumerasiya).</p>
+        <div class="codegrid">
+          <div class="bad"><h4>❌ Zəif kod</h4><pre class="code">if cur.fetchone():
+    error = &quot;Yanlis sifre&quot;            # hesab MÖVCUDDUR
+else:
+    error = &quot;Bele istifadeci yoxdur&quot;  # hesab YOXDUR
+except sqlite3.Error as exc:
+    return f&quot;SQL error: {exc}&quot;        # verbose xəta</pre></div>
+          <div class="good"><h4>✅ Düzəldilmiş kod</h4><pre class="code"># tək, ümumi mesaj + həmişə bcrypt yoxlaması
+dummy = b&quot;$2b$12$&quot; + b&quot;C&quot;*53
+bcrypt.checkpw(pw.encode(), row_hash or dummy)
+error = &quot;İstifadəçi adı və ya şifrə yanlışdır&quot;</pre></div>
+        </div>
+        <h4 style="margin:12px 0 2px; font-size:9pt;">Real sübut (HTTP / çıxış):</h4>
+        <pre class="ev">### Existing user (admin) + wrong password:
+  message: Yanlis sifre
+### Non-existent user (nosuchuser) + wrong password:
+  message: Bele istifadeci yoxdur
+
+### Variant: verbose SQL error leak (unbalanced quote) reveals the backend:
+  message: SQL error: unrecognized token: &amp;#34;9dd4e461268c8034f5c8564e155c67a6&amp;#34;</pre>
+      </div>
+    </div>
+    <div class="finding">
+      <div class="fhead crit">
+        <span>FINDING #05 — Təhlükəsizlik konfiqurasiyası (debug, secret, cookie, CSRF)</span>
+        <span class="meta">CRITICAL · CVSS 9.1</span>
+      </div>
+      <div class="fbody">
+        <div class="row"><b class="k">Yer</b> Tətbiq konfiqurasiyası (<code>app.py</code>)</div>
+        <div class="row"><b class="k">Təsvir</b> Üç problem: (a) sabit kodlanmış <code>SECRET_KEY='dev-secret-123'</code> — sessiya cookie-si saxtalaşdırıla bilir; (b) cookie-də HttpOnly/SameSite/Secure yoxdur; (c) <code>debug=True</code> (Werkzeug interaktiv konsolu); CSRF müdafiəsi yoxdur.</div>
+        <div class="row"><b class="k">Sübut</b> Məlum secret ilə <b>heç bir giriş olmadan</b> admin sessiyası saxtalaşdırıldı → <code>GET /dashboard</code> HTTP 200, “admin” kimi daxil. Set-Cookie: HttpOnly/SameSite/Secure = yoxdur. Log-da “Debugger is active”. Düzəlişdə: random/env secret (saxta cookie rədd), HttpOnly+SameSite, CSRF-siz POST → HTTP 400.</div>
+        <div class="row"><b class="k">Təsir</b> İstənilən istifadəçi kimi saxta sessiya; XSS ilə cookie oğurluğu; debug konsolu ilə potensial kod icrası (RCE).</div>
+        <div class="row"><b class="k">Həll</b> Secret env-dən; <code>debug=False</code>; HttpOnly+SameSite+Secure; CSRF token; icazəsiz məlumat ifşasının bağlanması.</div>
+        <div class="row"><b class="k">CVSS</b> <code>CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:N</code> &nbsp;·&nbsp;
+            <b>OWASP:</b> A05:2021 — Security Misconfiguration</div>
+        
+        
+        <div class="codegrid">
+          <div class="bad"><h4>❌ Zəif kod</h4><pre class="code">app.secret_key = &quot;dev-secret-123&quot;       # hardcoded
+app.config.update(SESSION_COOKIE_HTTPONLY=False,
+                  SESSION_COOKIE_SAMESITE=None,
+                  SESSION_COOKIE_SECURE=False)
+app.run(debug=True)                     # debug açıq</pre></div>
+          <div class="good"><h4>✅ Düzəldilmiş kod</h4><pre class="code">app.secret_key = os.environ[&quot;NVPL_SECRET_KEY&quot;] \
+    or secrets.token_hex(32)            # env-dən
+app.config.update(SESSION_COOKIE_HTTPONLY=True,
+                  SESSION_COOKIE_SAMESITE=&quot;Lax&quot;,
+                  SESSION_COOKIE_SECURE=PROD)
+# + CSRF token;  app.run(debug=False)</pre></div>
+        </div>
+        <h4 style="margin:12px 0 2px; font-size:9pt;">Real sübut (HTTP / çıxış):</h4>
+        <pre class="ev">### Finding #05a: insecure session cookie flags (vulnerable build)
+  Set-Cookie: session=eyJyb2xlIjoiYWRtaW4iLCJ1c2VyIjoiYWRtaW4ifQ.axk_UA.bR6WNsZqruWVOe79P_rvzbVLEbA; Path=/
+  HttpOnly present: False  | SameSite present: False  | Secure present: False
+
+### Finding #05b: hardcoded SECRET_KEY -&gt; session cookie forgery
+  Known secret from source: &#x27;dev-secret-123&#x27;
+  forged session cookie: eyJ1c2VyIjoiYWRtaW4iLCJyb2xlIjoiYWRtaW4ifQ.axk_UA.EwdthMGNdR...
+  GET /dashboard with forged cookie -&gt; HTTP 200
+  logged in as: admin
+
+### Finding #05c: Werkzeug debug mode active (interactive debugger)
+  * Debugger is active!
+  * Debugger PIN: 431-772-414</pre>
+      </div>
+    </div>
+
+<h2>7. Retest nəticələri (düzəlişdən sonra)</h2>
+<p>Hər istismar düzəldilmiş versiyaya (<code>:5002</code>) qarşı yenidən
+işlədildi. Nəticələr:</p>
+<ul>
+<li><b>#01 SQLi:</b> <code>admin' -- </code> → HTTP 200, ümumi xəta (bypass yoxdur).</li>
+<li><b>#02 MD5 → bcrypt:</b> baza duzlu bcrypt saxlayır, lüğətlə açılmır.</li>
+<li><b>#03 Brute-force:</b> 25 700 → ~198 cəhd/dəq, sonra soft-lock (HTTP 429), giriş alınmır.</li>
+<li><b>#04 Enumerasiya:</b> mövcud/olmayan istifadəçi üçün eyni mesaj.</li>
+<li><b>#05 Misconfig:</b> köhnə secret ilə saxta cookie rədd (302 → /login); cookie HttpOnly+SameSite; CSRF-siz POST → HTTP 400.</li>
+<li><b>Real istifadəçi:</b> 2 səhv + düzgün şifrə → uğurlu giriş (bloklanmır).</li>
+</ul>
+<pre class="ev">### Retest #01 - SQLi auth bypass on fixed build
+  payload admin&#x27; --   -&gt; HTTP 200 (302 would mean bypass)
+  bypassed: False
+  message : İstifadəçi adı və ya şifrə yanlışdır
+
+### Retest #04 - username enumeration on fixed build
+  user &#x27;admin&#x27;: message = &#x27;Çox sayda uğursuz cəhd. 15 dəqiqə sonra yenidən cəhd edin.&#x27;
+  user &#x27;nosuchuser&#x27;: message = &#x27;İstifadəçi adı və ya şifrə yanlışdır&#x27;
+
+### Retest #05 - CSRF enforced (POST with no token)
+  POST without CSRF token -&gt; HTTP 400 (400 = rejected)
+
+### Retest #04 - username enumeration on fixed build (clean state)
+  user &#x27;admin&#x27;       : HTTP 200  message = &#x27;İstifadəçi adı və ya şifrə yanlışdır&#x27;
+  user &#x27;nosuchuser&#x27;  : HTTP 200  message = &#x27;İstifadəçi adı və ya şifrə yanlışdır&#x27;
+  =&gt; identical message + status for existing vs non-existing user = no enumeration
+
+  target            : http://127.0.0.1:5002
+  CSRF token issued : yes
+  attempts sent     : 60
+  status codes      : {200: 10, 429: 50}
+  throttled (HTTP429): 50
+  wall time         : 18.16s
+  effective rate    : 198 attempts/min
+  login succeeded   : False
+
+  user: nuran  (real password: password1)
+  &#x27;passwrod1&#x27; -&gt; rejected (200)  [server time 0.28s]
+  &#x27;password12&#x27; -&gt; rejected (200)  [server time 0.27s]
+  &#x27;password1&#x27; -&gt; SUCCESS (302)  [server time 0.25s]
+  =&gt; real user logged in on 3rd try: True
+
+### Retest #05: hardened session cookie flags (fixed build)
+  Set-Cookie: session=eyJfY3NyZiI6IjlmMzFmZmI1NDllNmMxYWU3OTI0YjY1NDU0NjhlMDZjIn0.axk_WA.JpcUSlHlL7ZbT_gUCsOpkYkuwTg; HttpOnly; Path=/; SameSite=Lax
+  HttpOnly: True | SameSite: True
+
+### Retest #05b: forged cookie with OLD secret must FAIL (fixed uses random/env secret)
+  GET /dashboard with OLD-secret forged cookie -&gt; HTTP 302 (302 redirect to /login = rejected)
+  Location: /login</pre>
+
+<h2>8. Düşünmə hissəsi — brute-force</h2>
+<div class="note"><b>Sual:</b> Hücumçu bir hesaba dəqiqədə 1000 şifrə yoxlayırsa,
+şifrəni 2 dəfə səhv yazan real istifadəçini bloklamadan bunun qarşısını necə alardınız?</div>
+<p><b>Qısa cavab:</b> sərt “hesab kilidi” əvəzinə <b>mərhələli (eksponensial)
+gecikmə</b>, <b>hesab + IP</b> açarlı rate-limit və yalnız hədd aşıldıqdan sonra
+əlavə maneələr. Beləliklə 2 səhv heç vaxt həddə çatmır, 1000/dəq hücum isə dərhal
+boğulur.</p>
+<ol>
+<li><b>Rate-limit (hesab + IP açarı)</b> + hər hesab üzrə qlobal limit — bir IP real
+istifadəçini qlobal bloklaya bilmir, hesab isə hər mənbə üzrə qorunur.</li>
+<li><b>Mərhələli gecikmə:</b> ilk 5 cəhd sərbəst, sonra eksponensial gecikmə
+(0.5s→8s), <i>kilid yox</i>. 2 səhv (hədd = 5) heç vaxt gecikməyə belə düşmür.</li>
+<li><b>CAPTCHA yalnız həddən sonra</b> — normal istifadəçi görmür.</li>
+<li><b>Yumşaq müvəqqəti kilid + email bildiriş</b> və <b>etibarlı cihaz cookie-si</b>
+— tanınan cihaz bloklanmır.</li>
+<li><b>IP reputasiyası / credential-stuffing aşkarlanması</b> (hesablar arası).</li>
+<li><b>MFA</b> və <b>sızmış şifrə yoxlaması</b> (HIBP k-anonymity).</li>
+<li><b>Loglama və alert</b> — anomal cəhd artımında.</li>
+</ol>
+<p><b>Niyə 2 səhv heç vaxt bloklamır:</b> 1000 cəhd/dəq (≈16/san) qapıda boğulur,
+amma hədd 15 dəqiqədə 5 səhvdir — 2 səhv buna yaxın deyil.<br>
+<b>Niyə sərf hesab kilidi pisdir:</b> hücumçu qəsdən səhv şifrə göndərib real
+istifadəçiləri kütləvi bloklaya bilər (DoS). Ona görə gecikmə + kontekst (IP,
+cihaz) üstündür.</p>
+<p>Bu məntiq <code>fixed/app.py</code>-də tətbiq olunub və <b>nümayiş
+etdirilib</b>: 2 səhv + düzgün şifrə → uğurlu giriş; 60 cəhdlik partlayış →
+boğulur və kilidlənir (yuxarıdakı retest çıxışına bax).</p>
+
+<h2>9. Nəticə</h2>
+<p>Zəif login tətbiqində 5 real zəiflik tapıldı: 2 Critical (SQLi, konfiqurasiya),
+1 High (MD5), 1 Medium (brute-force), 1 Low (enumerasiya). Hamısı lokal mühitdə
+real istismar edildi, sonra düzəldilmiş versiyada aradan qaldırıldığı təsdiqləndi.
+Əsas tövsiyələr: parametrli sorğular, bcrypt/argon2, hesab+IP açarlı mərhələli
+rate-limit, ümumi xəta mesajları, təhlükəsiz konfiqurasiya (env secret, debug off,
+HttpOnly/SameSite/Secure cookie, CSRF) və MFA.</p>
+
+<h2>10. Əlavə — metod və skriptlər</h2>
+<ul>
+<li><code>vulnerable/</code>, <code>fixed/</code> — iki tətbiq (kod + şablon + DB seed).</li>
+<li><code>exploits/01_sqli.sh</code>, <code>03_bruteforce.py</code>,
+<code>03b_bruteforce_fixed.py</code>, <code>04_enum.sh</code>,
+<code>05_realuser_fixed.py</code>, <code>06_retest_fixed.py</code>,
+<code>cvss_calc.py</code>.</li>
+<li><code>evidence/http/</code> — real HTTP sorğu/cavablar; <code>evidence/screenshots/</code>
+— başlıqsız Chrome ekran şəkilləri.</li>
+<li>CVSS kalkulyatoru FIRST.org v3.1 düsturunu tətbiq edir və məlum vektorlarla
+(9.8, 7.5, 10.0) yoxlanılıb.</li>
+</ul>
+<p class="small">Bütün çıxışlar real işləmədən götürülüb; heç bir sorğu/cavab
+uydurulmayıb.</p>
+
+</body></html>
