@@ -1,6 +1,32 @@
+# Virtual environments
 venv/
 .venv/
+env/
+
+# Python
 __pycache__/
-*.pyc
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+
+# Local databases (recreated by init_db.py)
 *.db
+
+# OS / editor
+.DS_Store
+Thumbs.db
+*.swp
+*~
+
+# Report build artifacts (keep the final PDF tracked)
 report/pages/
+report/*.html
+
+# Convenience root copy of the PDF (canonical copy lives in report/)
+/Nuran_Eliyev_NVPL_Cyber.pdf
+
+# Logs / temp
+*.log
+/tmp/

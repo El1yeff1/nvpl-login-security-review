@@ -10,7 +10,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 EV = os.path.join(ROOT, "evidence")
 SHOTS = os.path.join(EV, "screenshots")
 HTTP = os.path.join(EV, "http")
-OUT_PDF = os.path.join(ROOT, "Nuran_Eliyev_NVPL_Cyber.pdf")
+OUT_PDF = os.path.join(ROOT, "report", "Nuran_Eliyev_NVPL_Cyber.pdf")
 
 
 def img64(name):
