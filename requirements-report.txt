@@ -1,0 +1,5 @@
+# Report / evidence build only (not needed to run the lab apps)
+-r requirements.txt
+weasyprint==70.0
+playwright==1.56.0
+Pillow>=10.0.0

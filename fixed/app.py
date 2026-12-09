@@ -46,12 +46,26 @@ LOCK_SECONDS = 15 * 60
 _attempts = defaultdict(list)
 _locked_until = {}
 
+# Fix #04 (timing): a VALID bcrypt hash with the same work factor as
+# real user hashes (cost 12). Used when the username does not exist so
+# bcrypt.checkpw always performs a full verify and response times match.
+DUMMY_HASH = bcrypt.hashpw(b"__nvpl_dummy__", bcrypt.gensalt(rounds=12))
+
+
 # Fix #04: ONE message for wrong password, unknown user, AND rate-limit/lockout.
 GENERIC_ERROR = "İstifadəçi adı və ya şifrə yanlışdır"
 
 
 def _client_ip() -> str:
-    return request.headers.get("X-Forwarded-For", request.remote_addr or "?").split(",")[0].strip()
+    # IMPORTANT: do NOT trust X-Forwarded-For by default. An attacker can set
+    # that header on every request and bypass account+IP rate limiting.
+    # If this app sits behind a reverse proxy, use Werkzeug ProxyFix with an
+    # explicit trusted hop count, e.g.:
+    #   from werkzeug.middleware.proxy_fix import ProxyFix
+    #   app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1)
+    # and then read request.remote_addr (which ProxyFix rewrites from the
+    # trusted proxy). Blindly parsing X-Forwarded-For is unsafe.
+    return request.remote_addr or "?"
 
 
 def _account_key(username: str) -> str:
@@ -179,13 +193,11 @@ def login():
         )
         row = cur.fetchone()
 
-        # Fix #02 + #04: always run a bcrypt check (dummy hash for unknown users).
-        dummy = b"$2b$12$" + b"C" * 53
-        stored = row[3].encode("utf-8") if row else dummy
-        try:
-            ok = bcrypt.checkpw(password.encode("utf-8"), stored)
-        except ValueError:
-            ok = False
+        # Fix #02 + #04: always run a full bcrypt verify. Unknown usernames use
+        # DUMMY_HASH (valid, cost 12) so timing matches the real-user path and
+        # does not enumerate accounts.
+        stored = row[3].encode("utf-8") if row else DUMMY_HASH
+        ok = bcrypt.checkpw(password.encode("utf-8"), stored)
 
         if row and ok:
             _register_success(account_key)
@@ -212,6 +224,18 @@ def dashboard():
     return render_template(
         "dashboard.html", user=session["user"], role=session.get("role", "user")
     )
+
+
+@app.route("/__lab_reset_limits__", methods=["POST"])
+def lab_reset_limits():
+    """Lab-only: clear in-memory rate-limit state so timing tests can
+    measure the bcrypt path without soft-lock short-circuits.
+    Disabled unless NVPL_LAB_RESET=1 (returns 404 otherwise)."""
+    if os.environ.get("NVPL_LAB_RESET") != "1":
+        abort(404)
+    _attempts.clear()
+    _locked_until.clear()
+    return ("ok", 200)
 
 
 @app.route("/logout", methods=["POST", "GET"])

@@ -70,11 +70,11 @@ row = cur.fetchone()
 if row:
   session["user"] = row[1]
   # unlimited attempts"""
-BF_FIX = """delay = max(
-  _progressive_delay(
-    _recent_failures(acct)),
-  _progressive_delay(
-    _recent_failures(ip)))
+BF_FIX = """# IP = request.remote_addr only
+# (X-Forwarded-For ignored)
+delay = max(
+  _progressive_delay(acct_fails),
+  _progressive_delay(ip_fails))
 if delay: time.sleep(delay)
 if _is_locked(acct, ip):
   return fail(429)  # same body"""
@@ -85,12 +85,13 @@ else:
   error = "Bele istifadeci yoxdur"
 except sqlite3.Error as exc:
   return f"SQL error: {exc}" """
-ENUM_FIX = """# one message for ALL failures
-# (wrong pw, unknown user, lockout)
-GENERIC = ("İstifadəçi adı və ya "
+ENUM_FIX = """GENERIC = ("İstifadəçi adı və ya "
            "şifrə yanlışdır")
-# lock also soft-locks the IP so
-# every username gets same 429+body"""
+# valid dummy bcrypt (cost 12):
+DUMMY = bcrypt.hashpw(b"x",
+            bcrypt.gensalt(12))
+# unknown user still runs checkpw
+# -> same timing as real user"""
 
 CFG_BAD = """app.secret_key = "dev-secret-123"
 app.config.update(
@@ -154,10 +155,10 @@ FINDINGS = [
                 "saniyədə yüzlərlə şifrə yoxlaya bilir."),
         sub=("60 cəhdlik skript admin hesabını <b>15-ci cəhddə</b> açdı; effektiv "
              "sürət <b>≈25 700 cəhd/dəq</b>, heç bir boğulma (HTTP 429 = 0). "
-             "Düzəldilmiş versiyada eyni hücum boğulur (aşağıda retest)."),
+             "Düzəldilmiş versiyada eyni hücum boğulur; hər cəhddə <code>X-Forwarded-For</code> dəyişməklə də keçilmir (60 cəhd → 51×429, doğru şifrə qəbul olunmur)."),
         tesir="Zəif şifrələrin avtomatik ələ keçirilməsi; credential-stuffing.",
         hell=("Mərhələli gecikmə + hesab/IP açarlı rate-limit + yumşaq kilid; "
-              "CAPTCHA, MFA (Düşünmə hissəsinə bax)."),
+              "IP yalnız <code>request.remote_addr</code>-dən (X-Forwarded-For etibarsız; proxy üçün ProxyFix); CAPTCHA, MFA."),
         shot=None, shotcap=None,
         http="03_bruteforce_vuln.txt", bad=BF_BAD, fix=BF_FIX,
     ),
@@ -171,18 +172,14 @@ FINDINGS = [
                 "sayıla bilir. Pozulmuş girişdə həmçinin xam SQL xətası sızır."),
         sub=("<code>admin</code> → “Yanlis sifre”; <code>nosuchuser</code> → "
              "“Bele istifadeci yoxdur”. <code>admin'</code> → "
-             "<code>SQL error: unrecognized token: \"…\"</code>. Düzəlişdə hər "
-             "uğursuzluq (səhv şifrə, naməlum istifadəçi <b>və soft-lock</b>) eyni "
-             "status + eyni ümumi mesaj qaytarır."),
+             "<code>SQL error: unrecognized token: \"…\"</code>. Düzəlişdə hər uğursuzluq (səhv şifrə, naməlum istifadəçi <b>və soft-lock</b>) eyni status + eyni ümumi mesaj qaytarır; bcrypt timing də eynidir (mean gap 0.6 ms)."),
         tesir=("Keçərli hesab siyahısının toplanması (brute-force/phishing üçün "
                "hazırlıq); texnologiya barədə məlumat sızması."),
-        hell=("Bütün hallarda tək ümumi mesaj; soft-lock IP-ni də kilidləyir ki, "
-              "hər istifadəçi adı eyni 429+body alsın; xam xətaların gizlədilməsi."),
+        hell=("Bütün hallarda tək ümumi mesaj; soft-lock IP-ni də kilidləyir; naməlum istifadəçi üçün etibarlı DUMMY bcrypt hash (cost 12) ilə tam verify — vaxt fərqi yoxdur; xam xətaların gizlədilməsi."),
         shot="05_enum_absent.png",
         shotcap="Mövcud olmayan istifadəçi üçün fərqli mesaj (enumerasiya).",
         http="04_enum.txt", bad=ENUM_BAD, fix=ENUM_FIX,
-        note=("CVSS baza balı 5.3-dür (yalnız məlumat sızması olduğu üçün), lakin "
-              "biznes-təsiri aşağı olduğundan keyfiyyət riski <b>Low</b> təyin edilib."),
+        note=("CVSS baza balı 5.3-dür; keyfiyyət riski <b>Low</b>. Düzəlişdə mesaj və status eynidir; əlavə olaraq n=30 timing: mövcud mean 240.7 ms / median 239.3 ms, mövcud olmayan mean 240.1 ms / median 239.3 ms (gap 0.6 ms, ratio 1.00×) — vaxtla enumerasiya yoxdur."),
     ),
     dict(
         n="05", title="Misconfig: debug/RCE, secret, cookie, CSRF",
@@ -218,6 +215,10 @@ RETEST = (
     + readtxt("06b_enum_retest_fixed.txt") + "\n\n"
     + "### Retest #04 under soft-lock (must NOT enumerate)\n"
     + readtxt("06c_enum_lockout_identical.txt") + "\n\n"
+    + "### Retest #04 timing (existing vs nonexistent — bcrypt path)\n"
+    + readtxt("04b_timing_enum.txt") + "\n\n"
+    + "### Retest #03 with varying X-Forwarded-For (must still throttle)\n"
+    + readtxt("03c_xff_bypass.txt") + "\n\n"
     + readtxt("03_bruteforce_fixed.txt") + "\n\n"
     + readtxt("05_realuser_fixed.txt") + "\n\n"
     + readtxt("08_fixed_cookie.txt")
@@ -440,10 +441,8 @@ işlədildi. Nəticələr:</p>
 <ul>
 <li><b>#01 SQLi:</b> <code>admin' -- </code> → HTTP 200, ümumi xəta (bypass yoxdur).</li>
 <li><b>#02 MD5 → bcrypt:</b> baza duzlu bcrypt saxlayır, lüğətlə açılmır.</li>
-<li><b>#03 Brute-force:</b> 25 700 → ~199 cəhd/dəq, sonra soft-lock (HTTP 429), giriş alınmır.</li>
-<li><b>#04 Enumerasiya:</b> təmiz vəziyyətdə mövcud/olmayan istifadəçi üçün eyni mesaj.
-    Soft-lock altında da <code>admin</code>, <code>nosuchuser</code> və digər adlar
-    <b>eyni HTTP 429 + eyni ümumi body</b> alır (IP də kilidlənir — enumerasiya yoxdur).</li>
+<li><b>#03 Brute-force:</b> 25 700 → ~201 cəhd/dəq, soft-lock (51× HTTP 429 / 60), giriş alınmır. <code>X-Forwarded-For</code> hər cəhddə dəyişilsə belə eyni nəticə (51×429, login=False) — IP yalnız <code>remote_addr</code>-dən götürülür.</li>
+<li><b>#04 Enumerasiya:</b> təmiz və soft-lock altında mövcud/olmayan istifadəçi üçün <b>eyni status + eyni body</b>. Timing (n=30): admin mean 240.7 ms vs nonexistent 240.1 ms (gap 0.6 ms, ratio 1.00×) — etibarlı DUMMY bcrypt hash ilə.</li>
 <li><b>#05 Misconfig:</b> köhnə secret ilə saxta cookie rədd (302 → /login); cookie HttpOnly+SameSite; CSRF-siz POST → HTTP 400; debug off.</li>
 <li><b>Real istifadəçi:</b> 2 səhv + düzgün şifrə → uğurlu giriş (bloklanmır).</li>
 </ul>
@@ -454,7 +453,7 @@ işlədildi. Nəticələr:</p>
 şifrəni 2 dəfə səhv yazan real istifadəçini bloklamadan bunun qarşısını necə alardınız?</div>
 <p><b>Qısa cavab:</b> sərt “hesab kilidi” əvəzinə <b>mərhələli (eksponensial)
 gecikmə</b>, <b>hesab + IP</b> açarlı rate-limit və yalnız hədd aşıldıqdan sonra
-əlavə maneələr. Soft-lock IP-ni də əhatə edir ki, cavab enumerasiya etməsin.
+əlavə maneələr. Soft-lock IP-ni də əhatə edir ki, cavab enumerasiya etməsin; IP ünvanı yalnız <code>request.remote_addr</code>-dən götürülür (X-Forwarded-For ilə keçid mümkün deyil).
 Beləliklə 2 səhv heç vaxt həddə çatmır, 1000/dəq hücum isə dərhal boğulur.</p>
 <ol>
 <li><b>Rate-limit (hesab + IP açarı)</b> + IP soft-lock — cavab bütün istifadəçi
@@ -490,7 +489,7 @@ CSRF) və MFA.</p>
 <li><code>exploits/01_sqli.sh</code>, <code>03_bruteforce.py</code>,
 <code>03b_bruteforce_fixed.py</code>, <code>04_enum.sh</code>,
 <code>05_realuser_fixed.py</code>, <code>06_retest_fixed.py</code>,
-<code>06c_enum_lockout_identical.py</code>, <code>cvss_calc.py</code>.</li>
+<code>06c_enum_lockout_identical.py</code>, <code>04b_timing_enum.py</code>, <code>03c_xff_bypass.py</code>, <code>02_md5_crack.py</code>, <code>05_misconfig.py</code>, <code>cvss_calc.py</code>.</li>
 <li><code>evidence/http/</code> — real HTTP sorğu/cavablar; <code>evidence/screenshots/</code>
 — başlıqsız Chrome ekran şəkilləri (işıqlı, böyük).</li>
 <li>CVSS kalkulyatoru FIRST.org v3.1 düsturunu tətbiq edir və məlum vektorlarla

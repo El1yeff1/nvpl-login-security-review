@@ -1,5 +1,5 @@
 ### Retest #05: hardened session cookie flags (fixed build)
-  Set-Cookie: session=eyJfY3NyZiI6IjZjY2FkNGU1M2VlZDQzMjI5MzE1N2E4ODkwYTJiNjhjIn0.axmsLQ.BEAUTJhDxt6-Kj_MIC8xPUPwgc0; HttpOnly; Path=/; SameSite=Lax
+  Set-Cookie: session=eyJfY3NyZiI6IjRhMTFmYzg5ODJhMDVlODNmNDMxNWJiNzkyZDVhMGY1In0.axmu8A.Vqt3E4I5Gpreibcj14owfnC0lro; HttpOnly; Path=/; SameSite=Lax
   HttpOnly: True | SameSite: True
 
 ### Retest #05b: forged cookie with OLD secret must FAIL (fixed uses random/env secret)

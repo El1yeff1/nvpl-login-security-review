@@ -1,5 +1,5 @@
   user: nuran  (real password: password1)
-  'passwrod1' -> rejected (200)  [server time 0.24s]
-  'password12' -> rejected (200)  [server time 0.24s]
-  'password1' -> SUCCESS (302)  [server time 0.25s]
+  'passwrod1' -> rejected (200)  [server time 0.23s]
+  'password12' -> rejected (200)  [server time 0.23s]
+  'password1' -> SUCCESS (302)  [server time 0.24s]
   => real user logged in on 3rd try: True

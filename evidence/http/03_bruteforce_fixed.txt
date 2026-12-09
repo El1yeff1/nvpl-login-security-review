@@ -3,6 +3,6 @@
   attempts sent     : 60
   status codes      : {200: 9, 429: 51}
   throttled (HTTP429): 51
-  wall time         : 18.05s
-  effective rate    : 199 attempts/min
+  wall time         : 17.93s
+  effective rate    : 201 attempts/min
   login succeeded   : False

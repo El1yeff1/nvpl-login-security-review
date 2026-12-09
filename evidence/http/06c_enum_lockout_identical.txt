@@ -6,8 +6,10 @@
   admin fail #5: HTTP 200  msg='İstifadəçi adı və ya şifrə yanlışdır'
   admin fail #6: HTTP 200  msg='İstifadəçi adı və ya şifrə yanlışdır'
   admin fail #7: HTTP 200  msg='İstifadəçi adı və ya şifrə yanlışdır'
-  admin fail #8: HTTP 429  msg='İstifadəçi adı və ya şifrə yanlışdır'
-  -> soft-lock engaged at attempt 8
+  admin fail #8: HTTP 200  msg='İstifadəçi adı və ya şifrə yanlışdır'
+  admin fail #9: HTTP 200  msg='İstifadəçi adı və ya şifrə yanlışdır'
+  admin fail #10: HTTP 429  msg='İstifadəçi adı və ya şifrə yanlışdır'
+  -> soft-lock engaged at attempt 10
 
 ### Phase B: under lockout — compare admin vs nosuchuser (must be identical)
   user 'admin'       : HTTP 429  message='İstifadəçi adı və ya şifrə yanlışdır'

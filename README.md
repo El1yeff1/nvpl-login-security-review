@@ -29,7 +29,9 @@ düzəldilmiş versiyada yenidən test olunub (before/after).
 ```bash
 python3 -m venv venv
 source venv/bin/activate
-pip install -r requirements.txt
+pip install -r requirements.txt          # app + exploit deps
+# optional — only to rebuild the PDF / take screenshots:
+# pip install -r requirements-report.txt
 
 # verilənlər bazalarını yarat
 python vulnerable/init_db.py
@@ -49,8 +51,18 @@ Seed istifadəçilər (hər iki bazada eyni): `admin / SuperSecret123` (admin),
 # #01 SQL Injection
 bash exploits/01_sqli.sh
 
-# #02 MD5 hash-lərin açılması (DB dump)
-python -c "import sqlite3,hashlib; ..."   # bax: evidence/http/02_md5.txt
+# #02 MD5 hash-lərin açılması (DB dump + lüğət)
+python exploits/02_md5_crack.py | tee evidence/http/02_md5.txt
+
+# #05 misconfig / cookie forgery / debug
+python exploits/05_misconfig.py | tee evidence/http/07_misconfig.txt
+
+# #04 timing (existing vs nonexistent) — must be close after dummy-hash fix
+python exploits/04b_timing_enum.py http://127.0.0.1:5002 30 | tee evidence/http/04b_timing_enum.txt
+# (fixed app must be started with NVPL_LAB_RESET=1 for the timing reset endpoint)
+
+# #03 X-Forwarded-For bypass attempt — must still throttle after remote_addr-only fix
+python exploits/03c_xff_bypass.py http://127.0.0.1:5002 admin 60 | tee evidence/http/03c_xff_bypass.txt
 
 # #03 Brute-force (zəif vs düzəliş)
 python exploits/03_bruteforce.py       http://127.0.0.1:5001 admin 60

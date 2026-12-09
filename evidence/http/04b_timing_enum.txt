@@ -1,0 +1,12 @@
+### Timing enumeration check against http://127.0.0.1:5002  (n=30 each)
+  (rate-limit state reset before every sample via /__lab_reset_limits__)
+  ... 5/30  last admin=231.4ms  last absent=238.8ms
+  ... 10/30  last admin=237.4ms  last absent=232.6ms
+  ... 15/30  last admin=239.3ms  last absent=236.3ms
+  ... 20/30  last admin=245.2ms  last absent=241.6ms
+  ... 25/30  last admin=255.1ms  last absent=250.7ms
+  ... 30/30  last admin=240.6ms  last absent=241.6ms
+  existing  (admin): n=30  mean=240.7ms  median=239.3ms  min=231.4ms  p90=246.1ms  max=266.5ms
+  nonexist  (nosuchuser_timing): n=30  mean=240.1ms  median=239.3ms  min=232.6ms  p90=245.6ms  max=250.7ms
+  mean gap = 0.6ms   mean ratio = 1.00x   median gap = 0.1ms
+  timing-safe (ratio<1.35, mean gap<60ms, median gap<40ms, both>50ms): True

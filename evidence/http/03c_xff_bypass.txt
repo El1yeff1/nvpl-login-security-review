@@ -1,0 +1,14 @@
+### XFF-varying brute force against http://127.0.0.1:5002 user=admin n=60
+  attempt 1: HTTP 200
+  attempt 5: HTTP 200
+  attempt 10: HTTP 429
+  attempt 15: HTTP 429
+  attempt 20: HTTP 429
+  attempt 30: HTTP 429
+  attempt 45: HTTP 429
+  attempt 60: HTTP 429
+  status codes      : {200: 9, 429: 51}
+  throttled (HTTP429): 51
+  wall time         : 17.97s
+  login succeeded   : False
+  XFF bypass blocked: True
