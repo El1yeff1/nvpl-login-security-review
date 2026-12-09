@@ -4,12 +4,12 @@ NVPL Login Security Review - FIXED / hardened lab app.
 Addresses every finding from the vulnerable build:
   #01 SQL Injection        -> parameterized queries
   #02 MD5 password storage  -> bcrypt (salted, cost 12)
-  #03 No brute-force limit  -> progressive delay + soft lock keyed on account+IP
-  #04 Username enumeration  -> single generic error message, constant-ish timing
+  #03 No brute-force limit  -> progressive delay + soft lock (account+IP and IP)
+  #04 Username enumeration  -> single generic message for ALL failures,
+                               including rate-limit/lockout (same status + body)
   #05 Misconfiguration      -> debug off, SECRET_KEY from env, secure cookie flags,
                                per-session CSRF token
 """
-import hashlib
 import hmac
 import os
 import secrets
@@ -35,24 +35,31 @@ app.config.update(
     SESSION_COOKIE_SECURE=os.environ.get("NVPL_COOKIE_SECURE", "0") == "1",
 )
 
-# --- Fix #03: brute-force protection state (in-memory for the lab) ----------
-# A production system would use Redis/DB with TTLs. The algorithm is the point.
-FAIL_THRESHOLD = 5          # free attempts before delay kicks in
-LOCK_THRESHOLD = 10         # soft-lock after this many fails in the window
-WINDOW_SECONDS = 15 * 60    # sliding window length
-LOCK_SECONDS = 15 * 60      # soft-lock duration
-_attempts = defaultdict(list)   # key -> list[timestamp] of recent failures
-_locked_until = {}              # key -> unix ts until which the key is locked
+# --- Fix #03 + #04: brute-force protection without username enumeration --------
+# Failures are tracked on BOTH (account+IP) and (IP-only) keys. Soft-lock of an
+# account also soft-locks the IP, so every username from that IP gets the SAME
+# status code and the SAME body. Wait times are never echoed to the client.
+FAIL_THRESHOLD = 5
+LOCK_THRESHOLD = 10
+WINDOW_SECONDS = 15 * 60
+LOCK_SECONDS = 15 * 60
+_attempts = defaultdict(list)
+_locked_until = {}
+
+# Fix #04: ONE message for wrong password, unknown user, AND rate-limit/lockout.
+GENERIC_ERROR = "İstifadəçi adı və ya şifrə yanlışdır"
 
 
 def _client_ip() -> str:
     return request.headers.get("X-Forwarded-For", request.remote_addr or "?").split(",")[0].strip()
 
 
-def _key(username: str) -> str:
-    # Keyed on account + IP so one noisy IP cannot lock a real user globally,
-    # and a single account is still protected per source.
+def _account_key(username: str) -> str:
     return f"{username.lower()}|{_client_ip()}"
+
+
+def _ip_key() -> str:
+    return f"*|{_client_ip()}"
 
 
 def _prune(key: str) -> None:
@@ -66,25 +73,35 @@ def _recent_failures(key: str) -> int:
 
 
 def _progressive_delay(fails: int) -> float:
-    # No delay for the first FAIL_THRESHOLD attempts (covers a real user who
-    # mistypes a couple of times), then exponential backoff capped at 8s.
     if fails < FAIL_THRESHOLD:
         return 0.0
     return min(8.0, 0.5 * (2 ** (fails - FAIL_THRESHOLD)))
 
 
-def _register_failure(key: str) -> None:
-    _attempts[key].append(time.time())
-    if _recent_failures(key) >= LOCK_THRESHOLD:
-        _locked_until[key] = time.time() + LOCK_SECONDS
+def _is_locked(*keys: str) -> bool:
+    now = time.time()
+    return any(_locked_until.get(k, 0) > now for k in keys)
 
 
-def _register_success(key: str) -> None:
-    _attempts.pop(key, None)
-    _locked_until.pop(key, None)
+def _register_failure(account_key: str) -> None:
+    now = time.time()
+    ipk = _ip_key()
+    for key in (account_key, ipk):
+        _attempts[key].append(now)
+        if _recent_failures(key) >= LOCK_THRESHOLD:
+            # Soft-lock BOTH the account key and the IP so every username
+            # from this IP receives an identical lockout response.
+            _locked_until[account_key] = now + LOCK_SECONDS
+            _locked_until[ipk] = now + LOCK_SECONDS
 
 
-# --- DB helpers -------------------------------------------------------------
+def _register_success(account_key: str) -> None:
+    _attempts.pop(account_key, None)
+    _locked_until.pop(account_key, None)
+    # Do NOT clear the IP lock here — otherwise a locked IP could be unlocked
+    # by guessing a different username. IP lock expires by TTL.
+
+
 def get_db():
     if "db" not in g:
         g.db = sqlite3.connect(DB_PATH)
@@ -98,7 +115,6 @@ def close_db(exc=None):
         db.close()
 
 
-# --- Fix #05: CSRF token ----------------------------------------------------
 def csrf_token() -> str:
     if "_csrf" not in session:
         session["_csrf"] = secrets.token_hex(16)
@@ -115,7 +131,12 @@ def check_csrf() -> None:
         abort(400, "CSRF token missing or invalid")
 
 
-GENERIC_ERROR = "İstifadəçi adı və ya şifrə yanlışdır"  # Fix #04: one message
+def _auth_failure_response(*, rate_limited: bool):
+    """Identical body for every auth failure. Status 429 only when the IP
+    (or this account) is soft-locked — and that status is the same for every
+    username from that IP, so it does not enumerate accounts."""
+    status = 429 if rate_limited else 200
+    return render_template("login.html", error=GENERIC_ERROR), status
 
 
 @app.route("/")
@@ -129,28 +150,27 @@ def index():
 def login():
     error = None
     if request.method == "POST":
-        check_csrf()  # Fix #05
+        check_csrf()
         username = request.form.get("username", "")
         password = request.form.get("password", "")
-        key = _key(username)
+        account_key = _account_key(username)
+        ip_key = _ip_key()
 
-        now = time.time()
-        if _locked_until.get(key, 0) > now:
-            wait = int(_locked_until[key] - now)
-            return (
-                render_template(
-                    "login.html",
-                    error=f"Çox sayda uğursuz cəhd. {wait // 60 + 1} dəqiqə sonra yenidən cəhd edin.",
-                ),
-                429,
-            )
+        # Fix #04: lockout check uses account OR IP. If the IP is locked
+        # (because any account on it hit the threshold), EVERY username gets
+        # the same 429 + GENERIC_ERROR response — no distinct lock text.
+        if _is_locked(account_key, ip_key):
+            return _auth_failure_response(rate_limited=True)
 
-        # Fix #03: apply the progressive delay BEFORE processing the attempt.
-        delay = _progressive_delay(_recent_failures(key))
+        # Progressive delay = max of account and IP failure counts.
+        delay = max(
+            _progressive_delay(_recent_failures(account_key)),
+            _progressive_delay(_recent_failures(ip_key)),
+        )
         if delay:
             time.sleep(delay)
 
-        # Fix #01: parameterized query. User input is bound, never concatenated.
+        # Fix #01: parameterized query.
         db = get_db()
         cur = db.cursor()
         cur.execute(
@@ -159,9 +179,7 @@ def login():
         )
         row = cur.fetchone()
 
-        # Fix #02 + #04: always run a bcrypt check (even for unknown users,
-        # against a dummy hash) so timing and the error message do not reveal
-        # whether the account exists.
+        # Fix #02 + #04: always run a bcrypt check (dummy hash for unknown users).
         dummy = b"$2b$12$" + b"C" * 53
         stored = row[3].encode("utf-8") if row else dummy
         try:
@@ -170,14 +188,19 @@ def login():
             ok = False
 
         if row and ok:
-            _register_success(key)
+            _register_success(account_key)
             session.clear()
             session["user"] = row[1]
             session["role"] = row[2]
             return redirect(url_for("dashboard"))
 
-        _register_failure(key)
-        error = GENERIC_ERROR  # Fix #04: identical for bad user and bad password
+        _register_failure(account_key)
+        # After registering, if we just crossed into soft-lock, still return the
+        # same generic body (status 429 once locked so brute-force tools see it,
+        # but identical for every username from this IP).
+        if _is_locked(account_key, ip_key):
+            return _auth_failure_response(rate_limited=True)
+        return _auth_failure_response(rate_limited=False)
 
     return render_template("login.html", error=error)
 

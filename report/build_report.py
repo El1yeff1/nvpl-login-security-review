@@ -4,6 +4,7 @@ import base64
 import datetime
 import html
 import os
+import re
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 EV = os.path.join(ROOT, "evidence")
@@ -19,7 +20,8 @@ def img64(name):
 
 def readtxt(name):
     with open(os.path.join(HTTP, name), encoding="utf-8") as f:
-        return f.read().rstrip()
+        # Decode any stray HTML entities so the PDF never shows &#34; etc.
+        return html.unescape(f.read().rstrip())
 
 
 def esc(s):
@@ -32,65 +34,76 @@ def code_block(text, cls="code"):
 
 DATE = datetime.date.today().strftime("%d.%m.%Y")
 
-# ---- vulnerable vs fixed code snippets (short, illustrative) ---------------
 SQLI_BAD = """username = request.form["username"]
 pw_hash  = md5_hex(request.form["password"])
 query = ("SELECT id, username, role FROM users "
          f"WHERE username = '{username}' "
          f"AND password = '{pw_hash}'")
-cur.execute(query)          # <-- istifadəçi girişi birbaşa sorğuda"""
+cur.execute(query)  # user input in query"""
 SQLI_FIX = """username = request.form["username"]
 password = request.form["password"]
 cur.execute(
-    "SELECT id, username, role, password "
-    "FROM users WHERE username = ?",   # parametrli sorğu
-    (username,))
+  "SELECT id, username, role, password "
+  "FROM users WHERE username = ?",
+  (username,))  # parameterized
 row = cur.fetchone()
-ok = bcrypt.checkpw(password.encode(), row[3].encode())"""
+ok = bcrypt.checkpw(
+  password.encode(), row[3].encode())"""
 
 MD5_BAD = """import hashlib
 def md5_hex(v):
-    return hashlib.md5(v.encode()).hexdigest()
-# saxlanır: duzsuz (unsalted) MD5
-INSERT INTO users(..., password) VALUES(?, md5_hex(pw))"""
+  return hashlib.md5(
+    v.encode()).hexdigest()
+# stored: unsalted MD5
+INSERT INTO users(..., password)
+  VALUES(?, md5_hex(pw))"""
 MD5_FIX = """import bcrypt
-hashed = bcrypt.hashpw(pw.encode(),
-                       bcrypt.gensalt(rounds=12))
-# yoxlama:
-bcrypt.checkpw(pw.encode(), stored_hash)"""
+hashed = bcrypt.hashpw(
+  pw.encode(),
+  bcrypt.gensalt(rounds=12))
+# verify:
+bcrypt.checkpw(
+  pw.encode(), stored_hash)"""
 
-BF_BAD = """# heç bir rate-limit / gecikmə / kilid yoxdur
+BF_BAD = """# no rate-limit / delay / lock
 row = cur.fetchone()
 if row:
-    session["user"] = row[1]      # saysiz cəhd mümkündür"""
-BF_FIX = """delay = _progressive_delay(_recent_failures(key))
-if delay: time.sleep(delay)       # mərhələli gecikmə
-if _locked_until.get(key,0) > now:
-    return render(..., 429)        # yumşaq kilid
-# açar = hesab + IP"""
+  session["user"] = row[1]
+  # unlimited attempts"""
+BF_FIX = """delay = max(
+  _progressive_delay(
+    _recent_failures(acct)),
+  _progressive_delay(
+    _recent_failures(ip)))
+if delay: time.sleep(delay)
+if _is_locked(acct, ip):
+  return fail(429)  # same body"""
 
 ENUM_BAD = """if cur.fetchone():
-    error = "Yanlis sifre"            # hesab MÖVCUDDUR
+  error = "Yanlis sifre"   # EXISTS
 else:
-    error = "Bele istifadeci yoxdur"  # hesab YOXDUR
+  error = "Bele istifadeci yoxdur"
 except sqlite3.Error as exc:
-    return f"SQL error: {exc}"        # verbose xəta"""
-ENUM_FIX = """# tək, ümumi mesaj + həmişə bcrypt yoxlaması
-dummy = b"$2b$12$" + b"C"*53
-bcrypt.checkpw(pw.encode(), row_hash or dummy)
-error = "İstifadəçi adı və ya şifrə yanlışdır\""""
+  return f"SQL error: {exc}" """
+ENUM_FIX = """# one message for ALL failures
+# (wrong pw, unknown user, lockout)
+GENERIC = ("İstifadəçi adı və ya "
+           "şifrə yanlışdır")
+# lock also soft-locks the IP so
+# every username gets same 429+body"""
 
-CFG_BAD = """app.secret_key = "dev-secret-123"       # hardcoded
-app.config.update(SESSION_COOKIE_HTTPONLY=False,
-                  SESSION_COOKIE_SAMESITE=None,
-                  SESSION_COOKIE_SECURE=False)
-app.run(debug=True)                     # debug açıq"""
-CFG_FIX = """app.secret_key = os.environ["NVPL_SECRET_KEY"] \\
-    or secrets.token_hex(32)            # env-dən
-app.config.update(SESSION_COOKIE_HTTPONLY=True,
-                  SESSION_COOKIE_SAMESITE="Lax",
-                  SESSION_COOKIE_SECURE=PROD)
-# + CSRF token;  app.run(debug=False)"""
+CFG_BAD = """app.secret_key = "dev-secret-123"
+app.config.update(
+  SESSION_COOKIE_HTTPONLY=False,
+  SESSION_COOKIE_SAMESITE=None)
+app.run(debug=True)  # RCE console"""
+CFG_FIX = """app.secret_key = (
+  os.environ.get("NVPL_SECRET_KEY")
+  or secrets.token_hex(32))
+app.config.update(
+  SESSION_COOKIE_HTTPONLY=True,
+  SESSION_COOKIE_SAMESITE="Lax")
+app.run(debug=False)  # + CSRF"""
 
 FINDINGS = [
     dict(
@@ -113,8 +126,8 @@ FINDINGS = [
         http="01_sqli.txt", bad=SQLI_BAD, fix=SQLI_FIX,
     ),
     dict(
-        n="02", title="Duzsuz (unsalted) MD5 şifrə saxlanması", sev="High", sevcls="high",
-        cvss="7.5", vec="AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N",
+        n="02", title="Duzsuz (unsalted) MD5 şifrə saxlanması", sev="Medium", sevcls="med",
+        cvss="5.9", vec="AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:N/A:N",
         owasp="A02:2021 — Cryptographic Failures",
         yer="Verilənlər bazası · cədvəl <code>users.password</code>",
         tesvir=("Şifrələr duzsuz MD5 kimi saxlanır. MD5 sürətli və köhnəlmiş hash-dir; "
@@ -128,8 +141,9 @@ FINDINGS = [
               "miqrasiyası."),
         shot=None, shotcap=None,
         http="02_md5.txt", bad=MD5_BAD, fix=MD5_FIX,
-        note=("Bu zəiflik tək başına uzaqdan deyil, DB-yə çıxış əldə edildikdən "
-              "(məs. #01 ilə) sonra realizə olunur; CVSS bunu nəzərə alır."),
+        note=("Bu zəiflik uzaqdan birbaşa deyil, əvvəlcə DB-yə çıxış əldə edildikdən "
+              "(məs. #01 SQLi ilə) sonra realizə olunur. Buna görə vektorda "
+              "<b>AC:H</b> seçilib — baza balı <b>5.9 (Medium)</b>."),
     ),
     dict(
         n="03", title="Rate-limit yoxdur (brute-force)", sev="Medium", sevcls="med",
@@ -157,12 +171,13 @@ FINDINGS = [
                 "sayıla bilir. Pozulmuş girişdə həmçinin xam SQL xətası sızır."),
         sub=("<code>admin</code> → “Yanlis sifre”; <code>nosuchuser</code> → "
              "“Bele istifadeci yoxdur”. <code>admin'</code> → "
-             "<code>SQL error: unrecognized token…</code>. Düzəlişdə hər iki halda "
-             "eyni ümumi mesaj."),
+             "<code>SQL error: unrecognized token: \"…\"</code>. Düzəlişdə hər "
+             "uğursuzluq (səhv şifrə, naməlum istifadəçi <b>və soft-lock</b>) eyni "
+             "status + eyni ümumi mesaj qaytarır."),
         tesir=("Keçərli hesab siyahısının toplanması (brute-force/phishing üçün "
                "hazırlıq); texnologiya barədə məlumat sızması."),
-        hell=("Bütün hallarda tək ümumi mesaj; xam xətaların gizlədilməsi (log-a "
-              "yazmaq, istifadəçiyə yox); sabitləşdirilmiş cavab vaxtı."),
+        hell=("Bütün hallarda tək ümumi mesaj; soft-lock IP-ni də kilidləyir ki, "
+              "hər istifadəçi adı eyni 429+body alsın; xam xətaların gizlədilməsi."),
         shot="05_enum_absent.png",
         shotcap="Mövcud olmayan istifadəçi üçün fərqli mesaj (enumerasiya).",
         http="04_enum.txt", bad=ENUM_BAD, fix=ENUM_FIX,
@@ -170,87 +185,103 @@ FINDINGS = [
               "biznes-təsiri aşağı olduğundan keyfiyyət riski <b>Low</b> təyin edilib."),
     ),
     dict(
-        n="05", title="Təhlükəsizlik konfiqurasiyası (debug, secret, cookie, CSRF)",
-        sev="Critical", sevcls="crit", cvss="9.1",
-        vec="AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:N",
+        n="05", title="Misconfig: debug/RCE, secret, cookie, CSRF",
+        sev="Critical", sevcls="crit", cvss="9.8",
+        vec="AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
         owasp="A05:2021 — Security Misconfiguration",
         yer="Tətbiq konfiqurasiyası (<code>app.py</code>)",
         tesvir=("Üç problem: (a) sabit kodlanmış <code>SECRET_KEY='dev-secret-123'</code> "
                 "— sessiya cookie-si saxtalaşdırıla bilir; (b) cookie-də HttpOnly/"
-                "SameSite/Secure yoxdur; (c) <code>debug=True</code> (Werkzeug interaktiv "
-                "konsolu); CSRF müdafiəsi yoxdur."),
+                "SameSite/Secure yoxdur; (c) <code>debug=True</code> — Werkzeug "
+                "interaktiv debugger konsolu <b>uzaqdan kod icrasına (RCE)</b> imkan "
+                "verir; CSRF müdafiəsi yoxdur."),
         sub=("Məlum secret ilə <b>heç bir giriş olmadan</b> admin sessiyası "
              "saxtalaşdırıldı → <code>GET /dashboard</code> HTTP 200, “admin” kimi daxil. "
-             "Set-Cookie: HttpOnly/SameSite/Secure = yoxdur. Log-da “Debugger is active”. "
-             "Düzəlişdə: random/env secret (saxta cookie rədd), HttpOnly+SameSite, "
-             "CSRF-siz POST → HTTP 400."),
+             "Set-Cookie: HttpOnly/SameSite/Secure = yoxdur. Log-da “Debugger is active” "
+             "+ PIN. Debug konsolu RCE verdiyi üçün CVSS-də <b>A:H</b> seçilib "
+             "(baza balı <b>9.8</b>). Düzəlişdə: random/env secret, HttpOnly+SameSite, "
+             "CSRF-siz POST → HTTP 400, <code>debug=False</code>."),
         tesir=("İstənilən istifadəçi kimi saxta sessiya; XSS ilə cookie oğurluğu; "
-               "debug konsolu ilə potensial kod icrası (RCE)."),
+               "Werkzeug debug konsolu ilə <b>uzaqdan kod icrası (RCE)</b> — "
+               "məxfilik, bütövlük və əlçatanlığın pozulması."),
         hell=("Secret env-dən; <code>debug=False</code>; HttpOnly+SameSite+Secure; "
               "CSRF token; icazəsiz məlumat ifşasının bağlanması."),
         shot=None, shotcap=None,
         http="07_misconfig.txt", bad=CFG_BAD, fix=CFG_FIX,
+        note=("A:H seçiminin səbəbi: <code>debug=True</code> Werkzeug konsolu RCE "
+              "yaradır (Availability = High). Vektor və bal buna uyğundur."),
     ),
 ]
 
-RETEST = readtxt("06_retest_fixed.txt") + "\n\n" + readtxt("06b_enum_retest_fixed.txt") \
-    + "\n\n" + readtxt("03_bruteforce_fixed.txt") + "\n\n" + readtxt("05_realuser_fixed.txt") \
-    + "\n\n" + readtxt("08_fixed_cookie.txt")
+RETEST = (
+    readtxt("06_retest_fixed.txt") + "\n\n"
+    + readtxt("06b_enum_retest_fixed.txt") + "\n\n"
+    + "### Retest #04 under soft-lock (must NOT enumerate)\n"
+    + readtxt("06c_enum_lockout_identical.txt") + "\n\n"
+    + readtxt("03_bruteforce_fixed.txt") + "\n\n"
+    + readtxt("05_realuser_fixed.txt") + "\n\n"
+    + readtxt("08_fixed_cookie.txt")
+)
 
 CSS = """
-@page { size: A4; margin: 18mm 16mm 16mm 16mm;
+@page { size: A4; margin: 16mm 14mm 14mm 14mm;
   @bottom-center { content: "NV ProjectLab — Login Security Review · Nuran Eliyev"; font-size:8pt; color:#64748b; }
   @bottom-right  { content: "səh. " counter(page) " / " counter(pages); font-size:8pt; color:#64748b; } }
 @page :first { margin:0; @bottom-center{content:""} @bottom-right{content:""} }
 * { box-sizing:border-box; }
-body { font-family:"DejaVu Sans", sans-serif; color:#1e293b; font-size:10.3pt; line-height:1.5; }
+body { font-family:"DejaVu Sans", sans-serif; color:#1e293b; font-size:10.2pt; line-height:1.45; }
 h1,h2,h3 { color:#0f172a; line-height:1.25; }
-h2 { font-size:15pt; border-bottom:2px solid #2563eb; padding-bottom:4px; margin-top:26px; }
-h3 { font-size:12pt; margin:16px 0 6px; }
-a { color:#2563eb; }
-code { font-family:"DejaVu Sans Mono", monospace; background:#eef2ff; padding:0 3px; border-radius:3px; font-size:9pt; }
-pre.code { font-family:"DejaVu Sans Mono", monospace; font-size:7.8pt; line-height:1.35;
-  background:#0f172a; color:#e2e8f0; padding:10px 12px; border-radius:6px; white-space:pre-wrap;
+h2 { font-size:14.5pt; border-bottom:2px solid #2563eb; padding-bottom:4px; margin-top:22px; }
+h3 { font-size:11.5pt; margin:14px 0 6px; }
+code { font-family:"DejaVu Sans Mono", monospace; background:#eef2ff; padding:0 3px; border-radius:3px; font-size:8.8pt; }
+pre.code { font-family:"DejaVu Sans Mono", monospace; font-size:7.2pt; line-height:1.32;
+  background:#0f172a; color:#e2e8f0; padding:9px 10px; border-radius:6px; white-space:pre-wrap;
   word-break:break-word; overflow-wrap:anywhere; }
-pre.ev { font-family:"DejaVu Sans Mono", monospace; font-size:7.6pt; line-height:1.35;
-  background:#f1f5f9; color:#0f172a; padding:9px 11px; border-radius:6px; white-space:pre-wrap;
+pre.ev { font-family:"DejaVu Sans Mono", monospace; font-size:7.2pt; line-height:1.32;
+  background:#f1f5f9; color:#0f172a; padding:8px 10px; border-radius:6px; white-space:pre-wrap;
   word-break:break-word; overflow-wrap:anywhere; border:1px solid #e2e8f0; }
-table { border-collapse:collapse; width:100%; font-size:9.3pt; margin:10px 0; }
-th,td { border:1px solid #cbd5e1; padding:6px 8px; text-align:left; vertical-align:top; }
+table { border-collapse:collapse; width:100%; font-size:9.1pt; margin:10px 0; }
+th,td { border:1px solid #cbd5e1; padding:5px 7px; text-align:left; vertical-align:top; }
 th { background:#1e293b; color:#fff; font-weight:600; }
 tr:nth-child(even) td { background:#f8fafc; }
-.cover { height:297mm; background:linear-gradient(140deg,#0f172a,#1e3a8a); color:#fff;
-  padding:40mm 24mm; display:flex; flex-direction:column; }
-.cover .kicker { letter-spacing:3px; font-size:11pt; color:#93c5fd; margin-bottom:6px; }
-.cover h1 { color:#fff; font-size:34pt; margin:0 0 6px; }
-.cover .sub { color:#cbd5e1; font-size:13pt; max-width:120mm; }
-.cover .meta { margin-top:auto; font-size:11pt; color:#e2e8f0; }
-.cover .meta b { color:#fff; }
-.cover .chips { margin-top:18px; }
+.cover { height:297mm; background:linear-gradient(145deg,#0b1224 0%,#1e3a8a 55%,#1d4ed8 100%);
+  color:#fff; padding:28mm 22mm 22mm; display:flex; flex-direction:column; }
+.cover .brand { letter-spacing:3px; font-size:10pt; color:#93c5fd; margin-bottom:18px; }
+.cover h1 { color:#fff; font-size:36pt; margin:0 0 10px; letter-spacing:-0.5px; }
+.cover .sub { color:#dbeafe; font-size:12.5pt; max-width:145mm; margin:0 0 18px; line-height:1.45; }
+.cover .panel { background:rgba(255,255,255,.08); border:1px solid rgba(147,197,253,.35);
+  border-radius:12px; padding:16px 18px; margin-top:8px; }
+.cover .panel h3 { color:#fff; margin:0 0 8px; font-size:11pt; border:0; }
+.cover .grid { display:flex; flex-wrap:wrap; gap:8px 18px; font-size:10.5pt; color:#e2e8f0; }
+.cover .grid div { min-width:42%; }
+.cover .grid b { color:#fff; }
+.cover .chips { margin-top:16px; }
 .chip { display:inline-block; border:1px solid #93c5fd; color:#dbeafe; border-radius:14px;
-  padding:3px 12px; font-size:9.5pt; margin:3px 6px 3px 0; }
-.finding { border:1px solid #cbd5e1; border-radius:8px; padding:0; margin:14px 0 20px;
-  overflow:hidden; }
-.fhead { display:flex; justify-content:space-between; align-items:center; padding:9px 14px;
-  color:#fff; font-size:11.5pt; font-weight:700; }
+  padding:4px 12px; font-size:9.5pt; margin:3px 6px 3px 0; background:rgba(255,255,255,.06); }
+.cover .footer { margin-top:auto; padding-top:18px; border-top:1px solid rgba(147,197,253,.3);
+  font-size:10.5pt; color:#bfdbfe; display:flex; justify-content:space-between; }
+.finding { border:1px solid #cbd5e1; border-radius:8px; padding:0; margin:12px 0 16px; overflow:hidden; }
+.fhead { display:flex; justify-content:space-between; align-items:center; padding:8px 12px;
+  color:#fff; font-size:11pt; font-weight:700; }
 .fhead .meta { font-size:9pt; font-weight:600; }
 .crit { background:#b91c1c; } .high{ background:#c2410c; } .med{ background:#b45309; } .low{ background:#15803d; }
-.fbody { padding:12px 14px; }
-.row { margin:6px 0; } .row b.k { display:inline-block; min-width:62px; color:#1e293b; }
-.badge { display:inline-block; border-radius:4px; padding:1px 7px; font-size:8.5pt; color:#fff; font-weight:600; }
+.fbody { padding:11px 12px; }
+.row { margin:5px 0; } .row b.k { display:inline-block; min-width:58px; color:#1e293b; }
+.badge { display:inline-block; border-radius:4px; padding:1px 7px; font-size:8.3pt; color:#fff; font-weight:600; }
 .b-crit{background:#b91c1c}.b-high{background:#c2410c}.b-med{background:#b45309}.b-low{background:#15803d}
-.codegrid { display:flex; gap:10px; margin-top:8px; }
+.codegrid { display:flex; gap:8px; margin-top:8px; }
 .codegrid > div { flex:1; min-width:0; }
-.codegrid h4 { margin:0 0 4px; font-size:9pt; }
+.codegrid h4 { margin:0 0 4px; font-size:8.8pt; }
 .bad h4 { color:#b91c1c; } .good h4 { color:#15803d; }
-.cap { font-size:8.3pt; color:#64748b; margin:4px 0 0; }
-.shot { max-width:60%; max-height:230px; width:auto; border:1px solid #cbd5e1; border-radius:6px; margin-top:8px; display:block; }
+.cap { font-size:8.2pt; color:#64748b; margin:4px 0 0; }
+.shot { max-width:88%; width:auto; max-height:280px; border:1px solid #cbd5e1; border-radius:6px;
+  margin-top:8px; display:block; }
 .note { background:#fffbeb; border:1px solid #fcd34d; border-radius:6px; padding:7px 10px;
   font-size:9pt; margin-top:8px; }
 .toc li { margin:3px 0; }
-.ethics { background:#ecfdf5; border:1px solid #6ee7b7; border-radius:8px; padding:12px 16px; }
+.ethics { background:#ecfdf5; border:1px solid #6ee7b7; border-radius:8px; padding:11px 14px; }
 ul { margin:6px 0; padding-left:20px; } li { margin:2px 0; }
-.small { font-size:8.8pt; color:#475569; }
+.small { font-size:8.6pt; color:#475569; }
 """
 
 def finding_html(f):
@@ -279,7 +310,7 @@ def finding_html(f):
           <div class="bad"><h4>❌ Zəif kod</h4>{code_block(f['bad'])}</div>
           <div class="good"><h4>✅ Düzəldilmiş kod</h4>{code_block(f['fix'])}</div>
         </div>
-        <h4 style="margin:12px 0 2px; font-size:9pt;">Real sübut (HTTP / çıxış):</h4>
+        <h4 style="margin:10px 0 2px; font-size:9pt;">Real sübut (HTTP / çıxış):</h4>
         <pre class="ev">{esc(readtxt(f['http']))}</pre>
       </div>
     </div>"""
@@ -295,20 +326,42 @@ html_doc = f"""<!doctype html><html lang="az"><head><meta charset="utf-8">
 <style>{CSS}</style></head><body>
 
 <div class="cover">
-  <div class="kicker">NV PROJECTLAB · CYBERSECURITY · QƏBUL TAPŞIRIĞI</div>
+  <div class="brand">NV PROJECTLAB · NV STUDIO AGENCY PROGRAM · NVPL-CY-01</div>
   <h1>Login Security<br>Review</h1>
   <p class="sub">Login sisteminin təhlükəsizlik analizi, risk qiymətləndirməsi
-     və həll yolları — zəif vs düzəldilmiş tətbiqin müqayisəsi.</p>
+     və həll yolları — qəsdən zəif və düzəldilmiş tətbiqin müqayisəli təhlili
+     (before / after retest).</p>
   <div class="chips">
-    <span class="chip">5 zəiflik</span><span class="chip">Real istismar</span>
-    <span class="chip">CVSS v3.1</span><span class="chip">OWASP Top 10 2021</span>
-    <span class="chip">Before / After retest</span>
+    <span class="chip">5 zəiflik</span>
+    <span class="chip">Real istismar</span>
+    <span class="chip">CVSS v3.1</span>
+    <span class="chip">OWASP Top 10 2021</span>
+    <span class="chip">Düzəldilmiş versiya</span>
   </div>
-  <div class="meta">
-    <b>Namizəd:</b> Nuran Eliyev<br>
-    <b>Sahə / səviyyə:</b> Cybersecurity · Junior<br>
-    <b>Mühit:</b> Python + Flask + SQLite · yalnız localhost<br>
-    <b>Tarix:</b> {DATE}
+  <div class="panel">
+    <h3>Tapıntıların qısa xülasəsi</h3>
+    <div class="grid">
+      <div><b>#01</b> SQL Injection — Critical 9.8</div>
+      <div><b>#02</b> Unsalted MD5 — Medium 5.9</div>
+      <div><b>#03</b> Brute-force — Medium 5.9</div>
+      <div><b>#04</b> Enumeration — Low 5.3</div>
+      <div><b>#05</b> Misconfig / RCE — Critical 9.8</div>
+      <div><b>Mühit</b> yalnız localhost (127.0.0.1)</div>
+    </div>
+  </div>
+  <div class="panel" style="margin-top:12px;">
+    <div class="grid">
+      <div><b>Namizəd:</b> Nuran Eliyev</div>
+      <div><b>Sahə:</b> Cybersecurity · Junior</div>
+      <div><b>Tapşırıq:</b> Login Security Review</div>
+      <div><b>Təqdimat:</b> PDF · GitHub (lokal)</div>
+      <div><b>Stack:</b> Python · Flask · SQLite</div>
+      <div><b>Tarix:</b> {DATE}</div>
+    </div>
+  </div>
+  <div class="footer">
+    <span>agency.nvstudio@gmail.com · nvstudio.online</span>
+    <span>Nuran_Eliyev_NVPL_Cyber.pdf</span>
   </div>
 </div>
 
@@ -374,8 +427,9 @@ istifadə etdiyim alətlər sadalanıb.</p>
 </table>
 <p class="small">CVSS balları konteksdən asılıdır: yuxarıdakılar “internetə açıq
 sistem” fərziyyəsi ilə verilib. Faktiki lab lokal olduğundan real risk daha
-aşağıdır. CVSS balları öz kalkulyatorumla hesablanıb və məlum istinad
-vektorları ilə yoxlanılıb (bax: Əlavə).</p>
+aşağıdır. Ballar öz kalkulyatorumla FIRST.org v3.1 düsturu ilə hesablanıb və
+istinad vektorları ilə yoxlanılıb. Hər tapıntının qeydi öz vektoru ilə uyğundur
+(#02 AC:H çünki DB çıxışı tələb edir; #05 A:H çünki debug konsolu RCE verir).</p>
 
 <h2>6. Tapıntılar</h2>
 {''.join(finding_html(f) for f in FINDINGS)}
@@ -386,9 +440,11 @@ işlədildi. Nəticələr:</p>
 <ul>
 <li><b>#01 SQLi:</b> <code>admin' -- </code> → HTTP 200, ümumi xəta (bypass yoxdur).</li>
 <li><b>#02 MD5 → bcrypt:</b> baza duzlu bcrypt saxlayır, lüğətlə açılmır.</li>
-<li><b>#03 Brute-force:</b> 25 700 → ~198 cəhd/dəq, sonra soft-lock (HTTP 429), giriş alınmır.</li>
-<li><b>#04 Enumerasiya:</b> mövcud/olmayan istifadəçi üçün eyni mesaj.</li>
-<li><b>#05 Misconfig:</b> köhnə secret ilə saxta cookie rədd (302 → /login); cookie HttpOnly+SameSite; CSRF-siz POST → HTTP 400.</li>
+<li><b>#03 Brute-force:</b> 25 700 → ~199 cəhd/dəq, sonra soft-lock (HTTP 429), giriş alınmır.</li>
+<li><b>#04 Enumerasiya:</b> təmiz vəziyyətdə mövcud/olmayan istifadəçi üçün eyni mesaj.
+    Soft-lock altında da <code>admin</code>, <code>nosuchuser</code> və digər adlar
+    <b>eyni HTTP 429 + eyni ümumi body</b> alır (IP də kilidlənir — enumerasiya yoxdur).</li>
+<li><b>#05 Misconfig:</b> köhnə secret ilə saxta cookie rədd (302 → /login); cookie HttpOnly+SameSite; CSRF-siz POST → HTTP 400; debug off.</li>
 <li><b>Real istifadəçi:</b> 2 səhv + düzgün şifrə → uğurlu giriş (bloklanmır).</li>
 </ul>
 <pre class="ev">{esc(RETEST)}</pre>
@@ -398,36 +454,35 @@ işlədildi. Nəticələr:</p>
 şifrəni 2 dəfə səhv yazan real istifadəçini bloklamadan bunun qarşısını necə alardınız?</div>
 <p><b>Qısa cavab:</b> sərt “hesab kilidi” əvəzinə <b>mərhələli (eksponensial)
 gecikmə</b>, <b>hesab + IP</b> açarlı rate-limit və yalnız hədd aşıldıqdan sonra
-əlavə maneələr. Beləliklə 2 səhv heç vaxt həddə çatmır, 1000/dəq hücum isə dərhal
-boğulur.</p>
+əlavə maneələr. Soft-lock IP-ni də əhatə edir ki, cavab enumerasiya etməsin.
+Beləliklə 2 səhv heç vaxt həddə çatmır, 1000/dəq hücum isə dərhal boğulur.</p>
 <ol>
-<li><b>Rate-limit (hesab + IP açarı)</b> + hər hesab üzrə qlobal limit — bir IP real
-istifadəçini qlobal bloklaya bilmir, hesab isə hər mənbə üzrə qorunur.</li>
+<li><b>Rate-limit (hesab + IP açarı)</b> + IP soft-lock — cavab bütün istifadəçi
+adları üçün eynidir.</li>
 <li><b>Mərhələli gecikmə:</b> ilk 5 cəhd sərbəst, sonra eksponensial gecikmə
-(0.5s→8s), <i>kilid yox</i>. 2 səhv (hədd = 5) heç vaxt gecikməyə belə düşmür.</li>
+(0.5s→8s). 2 səhv (hədd = 5) heç vaxt gecikməyə belə düşmür.</li>
 <li><b>CAPTCHA yalnız həddən sonra</b> — normal istifadəçi görmür.</li>
-<li><b>Yumşaq müvəqqəti kilid + email bildiriş</b> və <b>etibarlı cihaz cookie-si</b>
-— tanınan cihaz bloklanmır.</li>
-<li><b>IP reputasiyası / credential-stuffing aşkarlanması</b> (hesablar arası).</li>
+<li><b>Yumşaq müvəqqəti kilid + email bildiriş</b> və <b>etibarlı cihaz cookie-si</b>.</li>
+<li><b>IP reputasiyası / credential-stuffing aşkarlanması</b>.</li>
 <li><b>MFA</b> və <b>sızmış şifrə yoxlaması</b> (HIBP k-anonymity).</li>
-<li><b>Loglama və alert</b> — anomal cəhd artımında.</li>
+<li><b>Loglama və alert</b>.</li>
 </ol>
-<p><b>Niyə 2 səhv heç vaxt bloklamır:</b> 1000 cəhd/dəq (≈16/san) qapıda boğulur,
-amma hədd 15 dəqiqədə 5 səhvdir — 2 səhv buna yaxın deyil.<br>
-<b>Niyə sərf hesab kilidi pisdir:</b> hücumçu qəsdən səhv şifrə göndərib real
-istifadəçiləri kütləvi bloklaya bilər (DoS). Ona görə gecikmə + kontekst (IP,
-cihaz) üstündür.</p>
+<p><b>Niyə 2 səhv heç vaxt bloklamır:</b> hədd 15 dəqiqədə 5 səhvdir — 2 səhv buna
+yaxın deyil.<br>
+<b>Niyə sərt hesab kilidi pisdir:</b> hücumçu qəsdən səhv şifrə göndərib real
+istifadəçiləri kütləvi bloklaya bilər (DoS).</p>
 <p>Bu məntiq <code>fixed/app.py</code>-də tətbiq olunub və <b>nümayiş
 etdirilib</b>: 2 səhv + düzgün şifrə → uğurlu giriş; 60 cəhdlik partlayış →
-boğulur və kilidlənir (yuxarıdakı retest çıxışına bax).</p>
+boğulur və kilidlənir; kilid altında bütün istifadəçi adları eyni cavab alır.</p>
 
 <h2>9. Nəticə</h2>
-<p>Zəif login tətbiqində 5 real zəiflik tapıldı: 2 Critical (SQLi, konfiqurasiya),
-1 High (MD5), 1 Medium (brute-force), 1 Low (enumerasiya). Hamısı lokal mühitdə
-real istismar edildi, sonra düzəldilmiş versiyada aradan qaldırıldığı təsdiqləndi.
-Əsas tövsiyələr: parametrli sorğular, bcrypt/argon2, hesab+IP açarlı mərhələli
-rate-limit, ümumi xəta mesajları, təhlükəsiz konfiqurasiya (env secret, debug off,
-HttpOnly/SameSite/Secure cookie, CSRF) və MFA.</p>
+<p>Zəif login tətbiqində 5 real zəiflik tapıldı: 2 Critical (SQLi, debug/RCE
+konfiqurasiya), 2 Medium (MD5, brute-force), 1 Low (enumerasiya). Hamısı lokal
+mühitdə real istismar edildi, sonra düzəldilmiş versiyada aradan qaldırıldığı
+təsdiqləndi. Əsas tövsiyələr: parametrli sorğular, bcrypt/argon2, hesab+IP
+açarlı mərhələli rate-limit (enumerasiyasız cavab), ümumi xəta mesajları,
+təhlükəsiz konfiqurasiya (env secret, debug off, HttpOnly/SameSite/Secure cookie,
+CSRF) və MFA.</p>
 
 <h2>10. Əlavə — metod və skriptlər</h2>
 <ul>
@@ -435,11 +490,11 @@ HttpOnly/SameSite/Secure cookie, CSRF) və MFA.</p>
 <li><code>exploits/01_sqli.sh</code>, <code>03_bruteforce.py</code>,
 <code>03b_bruteforce_fixed.py</code>, <code>04_enum.sh</code>,
 <code>05_realuser_fixed.py</code>, <code>06_retest_fixed.py</code>,
-<code>cvss_calc.py</code>.</li>
+<code>06c_enum_lockout_identical.py</code>, <code>cvss_calc.py</code>.</li>
 <li><code>evidence/http/</code> — real HTTP sorğu/cavablar; <code>evidence/screenshots/</code>
-— başlıqsız Chrome ekran şəkilləri.</li>
+— başlıqsız Chrome ekran şəkilləri (işıqlı, böyük).</li>
 <li>CVSS kalkulyatoru FIRST.org v3.1 düsturunu tətbiq edir və məlum vektorlarla
-(9.8, 7.5, 10.0) yoxlanılıb.</li>
+(9.8, 7.5, 10.0, 5.9) yoxlanılıb.</li>
 </ul>
 <p class="small">Bütün çıxışlar real işləmədən götürülüb; heç bir sorğu/cavab
 uydurulmayıb.</p>
@@ -452,3 +507,8 @@ with open(os.path.join(ROOT, "report", "report.html"), "w", encoding="utf-8") as
 from weasyprint import HTML
 HTML(string=html_doc, base_url=ROOT).write_pdf(OUT_PDF)
 print("PDF written:", OUT_PDF, os.path.getsize(OUT_PDF), "bytes")
+# sanity: no HTML entities in rendered source text we care about
+bad = re.findall(r"&#\d+;", html_doc)
+# entities in CSS/content we intentionally used as &nbsp; etc - filter numeric quote entities
+bad_quotes = [b for b in bad if b in ("&#34;", "&#39;")]
+print("stray quote entities in HTML source:", bad_quotes[:5], "count", len(bad_quotes))

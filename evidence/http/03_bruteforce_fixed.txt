@@ -1,8 +1,8 @@
   target            : http://127.0.0.1:5002
   CSRF token issued : yes
   attempts sent     : 60
-  status codes      : {200: 10, 429: 50}
-  throttled (HTTP429): 50
-  wall time         : 18.16s
-  effective rate    : 198 attempts/min
+  status codes      : {200: 9, 429: 51}
+  throttled (HTTP429): 51
+  wall time         : 18.05s
+  effective rate    : 199 attempts/min
   login succeeded   : False

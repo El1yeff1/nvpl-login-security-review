@@ -4,7 +4,7 @@
   message : İstifadəçi adı və ya şifrə yanlışdır
 
 ### Retest #04 - username enumeration on fixed build
-  user 'admin': message = 'Çox sayda uğursuz cəhd. 15 dəqiqə sonra yenidən cəhd edin.'
+  user 'admin': message = 'İstifadəçi adı və ya şifrə yanlışdır'
   user 'nosuchuser': message = 'İstifadəçi adı və ya şifrə yanlışdır'
 
 ### Retest #05 - CSRF enforced (POST with no token)

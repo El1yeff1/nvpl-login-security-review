@@ -1,11 +1,19 @@
 <!doctype html>
 <html lang="az">
 <head><meta charset="utf-8"><title>Dashboard</title>
-<style>body{font-family:Arial,sans-serif;background:#0f172a;color:#e2e8f0;padding:40px;}
-.ok{color:#4ade80;} a{color:#60a5fa;}</style></head>
+<style>
+body{font-family:Arial,sans-serif;background:#f1f5f9;color:#0f172a;padding:48px;}
+.card{background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:28px 32px;
+      max-width:520px;box-shadow:0 8px 24px rgba(15,23,42,.1);}
+.ok{color:#15803d;font-size:28px;margin:0 0 12px;}
+p{font-size:18px;line-height:1.5;}
+b{color:#0f172a;} a{color:#2563eb;font-size:16px;}
+</style></head>
 <body>
-  <h1 class="ok">✓ Daxil olundu</h1>
-  <p>İstifadəçi: <b>{{ user }}</b> — rol: <b>{{ role }}</b></p>
-  <p><a href="/logout">Çıxış</a></p>
+  <div class="card">
+    <h1 class="ok">✓ Daxil olundu</h1>
+    <p>İstifadəçi: <b>{{ user }}</b> — rol: <b>{{ role }}</b></p>
+    <p><a href="/logout">Çıxış</a></p>
+  </div>
 </body>
 </html>

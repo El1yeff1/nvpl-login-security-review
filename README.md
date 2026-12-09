@@ -74,10 +74,10 @@ python exploits/cvss_calc.py
 | # | Zəiflik | Risk | CVSS v3.1 | OWASP Top 10 (2021) |
 |---|---|---|---|---|
 | 01 | SQL Injection (login bypass) | **Critical** | 9.8 | A03 — Injection |
-| 02 | Unsalted MD5 şifrə saxlanması | **High** | 7.5 | A02 — Cryptographic Failures |
+| 02 | Unsalted MD5 şifrə saxlanması | **Medium** | 5.9 | A02 — Cryptographic Failures |
 | 03 | Rate-limit yoxdur (brute-force) | **Medium** | 5.9 | A07 — Identification & Auth Failures |
 | 04 | İstifadəçi enumerasiyası + verbose SQL xətası | **Low** | 5.3 | A07 / A05 |
-| 05 | Təhlükəsizlik konfiqurasiyası (debug, hardcoded secret, cookie) | **Critical** | 9.1 | A05 — Security Misconfiguration |
+| 05 | Təhlükəsizlik konfiqurasiyası (debug/RCE, hardcoded secret, cookie) | **Critical** | 9.8 | A05 — Security Misconfiguration |
 
 > CVSS balları konteksdən asılıdır. Buradakı ballar “internetə açıq sistem”
 > fərziyyəsi ilə verilib; real lab lokal olduğu üçün faktiki risk aşağıdır.
