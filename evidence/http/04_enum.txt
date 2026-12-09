@@ -1,0 +1,7 @@
+### Existing user (admin) + wrong password:
+  message: Yanlis sifre
+### Non-existent user (nosuchuser) + wrong password:
+  message: Bele istifadeci yoxdur
+
+### Variant: verbose SQL error leak (unbalanced quote) reveals the backend:
+  message: SQL error: unrecognized token: &#34;9dd4e461268c8034f5c8564e155c67a6&#34;

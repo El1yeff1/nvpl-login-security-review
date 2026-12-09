@@ -1,0 +1,11 @@
+username | password (stored) | role
+admin | 28db9e124f827f72480adda0bf729fac | admin
+nuran | 7c6a180b36896a0a8c02787eeafb0e4c | user
+test | d8578edf8458ce06fbc5bb76a58c5ca4 | user
+
+Reverse check (dictionary/rainbow-table): md5 matches known passwords
+  admin: 28db9e124f827f72480adda0bf729fac  ==  md5('SuperSecret123')  -> CRACKED
+  nuran: 7c6a180b36896a0a8c02787eeafb0e4c  ==  md5('password1')  -> CRACKED
+  test: d8578edf8458ce06fbc5bb76a58c5ca4  ==  md5('qwerty')  -> CRACKED
+
+md5("SuperSecret123") = 28db9e124f827f72480adda0bf729fac

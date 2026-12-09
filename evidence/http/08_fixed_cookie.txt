@@ -1,0 +1,7 @@
+### Retest #05: hardened session cookie flags (fixed build)
+  Set-Cookie: session=eyJfY3NyZiI6IjlmMzFmZmI1NDllNmMxYWU3OTI0YjY1NDU0NjhlMDZjIn0.axk_WA.JpcUSlHlL7ZbT_gUCsOpkYkuwTg; HttpOnly; Path=/; SameSite=Lax
+  HttpOnly: True | SameSite: True
+
+### Retest #05b: forged cookie with OLD secret must FAIL (fixed uses random/env secret)
+  GET /dashboard with OLD-secret forged cookie -> HTTP 302 (302 redirect to /login = rejected)
+  Location: /login

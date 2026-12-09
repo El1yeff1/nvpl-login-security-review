@@ -1,0 +1,4 @@
+### Retest #04 - username enumeration on fixed build (clean state)
+  user 'admin'       : HTTP 200  message = 'İstifadəçi adı və ya şifrə yanlışdır'
+  user 'nosuchuser'  : HTTP 200  message = 'İstifadəçi adı və ya şifrə yanlışdır'
+  => identical message + status for existing vs non-existing user = no enumeration

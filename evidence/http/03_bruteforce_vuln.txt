@@ -1,0 +1,7 @@
+  attempt 15: password 'SuperSecret123' ACCEPTED (302 -> /dashboard)
+  target            : http://127.0.0.1:5001
+  attempts sent     : 15
+  throttled (HTTP429): 0
+  wall time         : 0.03s
+  effective rate    : 25,741 attempts/min
+  login succeeded   : True
