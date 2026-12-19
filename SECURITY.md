@@ -20,3 +20,4 @@ If you find a bug in the **fixed** build that weakens a claimed mitigation (for 
 ### Real-world vulnerability disclosure
 
 This project is not a product. For unrelated security issues in third-party software, follow that vendor’s disclosure process.
+
