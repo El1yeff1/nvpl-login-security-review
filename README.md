@@ -282,6 +282,17 @@ python report/build_report.py
 
 ---
 
+## Run the tests
+
+The CVSS scores quoted in this repository are checked by tests:
+
+```sh
+pip install pytest
+python -m pytest -q tests
+```
+
+---
+
 ## Full PDF report
 
 The complete write-up (scope, methodology, Yer / Təsvir / Sübut / Təsir / Həll findings, evidence, thinking section) is here:
